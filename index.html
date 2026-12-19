@@ -34,14 +34,14 @@ header button{background:transparent;color:#fff;border-color:#ffffff66}header bu
 header button.acc{background:var(--acc);border-color:var(--acc)}
 header .acts{display:contents}header .sm2{display:none}@media(max-width:640px){header .sm2{display:inline}}
 @media(max-width:640px){header{padding:8px 10px;gap:8px}header h1{font-size:19px}#mode{font-size:12px}header #bUndo{min-height:34px;padding:0 10px;font-size:13px}
-header .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}header .acts .lg{display:none}header .acts button{min-height:40px;padding:0 1px;font-size:clamp(10px,3.1vw,14px);white-space:nowrap;letter-spacing:-.02em}}
+header .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}header .acts .lg{display:none}header .acts button{min-height:40px;padding:0 1px;font-size:clamp(10px,3.1vw,14px);white-space:nowrap;letter-spacing:-.02em}header #bInst .lg{display:none}header #bInst{min-height:34px;padding:0 10px;font-size:13px}}
 @media(max-width:420px){#mode{display:none}}
 #mode{font-size:13px;opacity:.85}
 </style>
 <header>
   <h1>圃場ライン管理</h1>
   <span id="mode">読み込み中…</span>
-  <button id="bInst" hidden style="background:#fff;color:var(--green);border-color:#fff;font-weight:700">アプリとしてインストール</button>
+  <button id="bInst" hidden style="background:#fff;color:var(--green);border-color:#fff;font-weight:700"><span class="lg">アプリとして</span>インストール</button>
   <button id="bUndo" title="元に戻す (Ctrl+Z)" disabled>元に戻す</button>
   <div class="acts">
   <button id="bOpt" title="全圃場の今あるABラインを境界の辺に合わせて修正">一括最適化</button>
@@ -996,7 +996,7 @@ setMode('local');renderAll();
 requestAnimationFrame(()=>fitAll());
 /* PWA：インストールとオフライン対応 */
 let instEv=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('bInst').textContent='アプリとしてインストール';$('bInst').hidden=false});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('bInst').hidden=false});
 addEventListener('appinstalled',()=>{$('bInst').hidden=true;toast('インストールしました。ホーム画面から開けます')});
 $('bInst').onclick=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;$('bInst').hidden=true};
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
