@@ -2,7 +2,7 @@
    - アプリ本体：オフラインでも開けるように保存（更新があれば次回起動時に反映）
    - 航空写真（地理院タイル）：一度見た場所は圏外でも表示できるように保存（上限あり）
    - 筆ポリゴン（同梱の馬門町・高山町・越名町）：最初に保存 */
-const VERSION = 'v12';
+const VERSION = 'v15';
 const APP = 'app-' + VERSION;
 const TILES = 'tiles-v1';
 const FONTS = 'fonts-v1';
@@ -59,6 +59,9 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
+
+  // 町ごとの筆ポリゴン：アプリ側でこの端末に保存するので、ここでは素通し
+  if (url.origin === self.location.origin && url.pathname.includes('fude-sano-')) return;
 
   // アプリ本体：ネットワーク優先（最新版を取得）、圏外なら保存済みを使う
   if (url.origin === self.location.origin) {
