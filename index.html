@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>圃場ライン管理</title>
+<meta name="description" content="CHCNAV（NX510など）で書き出した圃場境界とABラインを、地図で確認・編集・書き出しするツール。データはこの端末に保存されます。">
+<meta name="theme-color" content="#2d6a33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f2,#10150f);--panel:light-dark(#ffffff,#182017);--ink:light-dark(#18210f,#e4ead9);--mute:light-dark(#5d6a55,#9aa891);--line:light-dark(#dde3d4,#2b3628);--green:#2d6a33;--greenS:light-dark(#e3eedc,#1f3320);--acc:#ec7a12;--red:light-dark(#c0322b,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--green)}button.pri{background:var(--green);color:#fff;border-color:var(--green)}button.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.sm{min-height:34px;padding:0 10px;font-size:14px}button.dan{color:var(--red)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--green);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header h1{font-size:22px;line-height:1.05;margin:0 auto 0 0}
+header button{background:transparent;color:#fff;border-color:#ffffff66}header button:hover{border-color:#fff}
+header button.acc{background:var(--acc);border-color:var(--acc)}
+header .acts{display:contents}header .sm2{display:none}@media(max-width:640px){header .sm2{display:inline}}
+@media(max-width:640px){header{padding:8px 10px;gap:8px}header h1{font-size:19px}#mode{font-size:12px}header #bUndo{min-height:34px;padding:0 10px;font-size:13px}
+header .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}header .acts .lg{display:none}header .acts button{min-height:40px;padding:0 1px;font-size:clamp(10px,3.1vw,14px);white-space:nowrap;letter-spacing:-.02em}}
+@media(max-width:420px){#mode{display:none}}
+#mode{font-size:13px;opacity:.85}
+</style>
+<header>
+  <h1>圃場ライン管理</h1>
+  <span id="mode">読み込み中…</span>
+  <button id="bInst" hidden style="background:#fff;color:var(--green);border-color:#fff;font-weight:700">アプリとしてインストール</button>
+  <button id="bUndo" title="元に戻す (Ctrl+Z)" disabled>元に戻す</button>
+  <div class="acts">
+  <button id="bOpt" title="全圃場の今あるABラインを境界の辺に合わせて修正">一括最適化</button>
+  <button id="bAddL" title="全圃場で、ABラインのない境界の辺にラインを追加">一括AB追加</button>
+  <button id="bDup">重複<span class="lg">チェック</span><span class="sm2">確認</span></button>
+  <button id="bImp" class="acc"><span class="lg">ファイル</span>読込</button>
+  <button id="bExp">書き出し</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:280px minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr);height:calc(100vh - 62px);min-height:520px}
+#side{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+#side .top{padding:10px;border-bottom:1px solid var(--line)}
+#list{overflow:auto;flex:1}
+#list h3{font-size:15px;color:var(--ink);margin:14px 12px 4px;font-weight:700;display:flex;align-items:center;gap:6px}#list h3 i{font-style:normal;font-weight:400;font-size:13px;color:var(--mute)}
+#list h3 .fh{flex:1;display:flex;justify-content:flex-start;align-items:center;gap:6px;width:auto;min-height:36px;padding:0;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}#list h3 .fh:hover{background:none;color:var(--green)}
+#list h3 .fh::before{content:'';width:12px;height:10px;border-radius:2px;background:var(--green);flex:none;order:1}
+#list h3 .fh .cv{order:0;display:inline-block;width:14px;font-size:12px;color:var(--mute);transition:transform .15s}#list h3 .fh[aria-expanded=false] .cv{transform:rotate(-90deg)}
+#list h3 .fh b{order:2}#list h3 .fh i{order:3}
+#list{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#list .fr{display:flex;align-items:stretch}#list .fr button[data-id]{flex:1}
+#list .fd{width:40px;flex:none;justify-content:center;align-items:center;padding:0;color:var(--mute);opacity:.5}#list .fd:hover,#list .fd:focus-visible{color:var(--red);opacity:1;background:none}
+#list .fc{width:20px;height:20px;flex:none;align-self:center;margin:0 0 0 10px;accent-color:var(--red)}
+#bulk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;padding:8px;border-radius:8px;background:color-mix(in srgb,var(--red) 10%,var(--panel))}#bulk[hidden]{display:none}#bulk span{font-size:14px;margin-right:auto}#bulk button{min-height:34px;padding:0 10px;font-size:13px}
+#list .fold{display:flex;gap:6px;margin-top:8px}.top .fold{flex-wrap:wrap}#list .fold button,.top .fold button{min-height:32px;padding:0 6px;font-size:12px;white-space:nowrap;flex:1 1 auto}
+#list .grp{margin-left:17px;border-left:2px solid var(--line)}
+#list h3 .fe{margin-left:auto;min-height:28px;width:auto;padding:0 8px;font-size:12px;font-weight:400;border:1px solid var(--line);border-radius:6px;background:var(--panel);display:inline-block;color:var(--mute)}#list h3 .fe:hover{color:var(--ink);border-color:var(--green)}
+#list button{display:flex;width:100%;border:0;border-radius:0;justify-content:space-between;gap:8px;text-align:left;padding:8px 12px 8px 16px;min-height:48px;background:none}
+#list button:hover{background:var(--greenS)}#list button.on{background:var(--greenS);box-shadow:inset 4px 0 var(--green)}
+#list b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list small{color:var(--mute);font-size:13px;white-space:nowrap}
+#mapw{position:relative;overflow:hidden;background:light-dark(#eef1e8,#0c110b)}
+#map{position:relative;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#tiles{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none;z-index:0}
+#map{z-index:1}#mapbar,#hint,#rotui,#attr,#empty{z-index:3}#tiles img{position:absolute;max-width:none;user-select:none}
+#attr{position:absolute;right:6px;bottom:4px;font-size:11px;background:color-mix(in srgb,var(--panel) 85%,transparent);padding:1px 6px;border-radius:4px;color:var(--ink);display:none}
+#map.add{cursor:crosshair}
+#mapbar{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+#mapbar>*{pointer-events:auto}
+#bndui{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:5px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #00c2e0;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}
+#bndui b{font-size:13px;padding:0 4px}#bndui button{min-height:40px;min-width:42px;padding:0 8px;font-size:15px}#bndui select{width:auto;padding:4px 6px;font-size:14px}#bndui label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px;color:var(--ink)}#bndui label input{width:18px;height:18px}#bndui span{font-size:12px;color:var(--mute);min-width:9em;text-align:center}
+#fudeui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:6px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #2f6fd6;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}#fudeui b{font-size:14px;padding:0 4px}#fudeui span{font-size:13px;color:var(--mute);padding-right:4px}#fudeui button{min-height:40px;padding:0 10px;font-size:14px}
+#attr2{position:absolute;right:6px;bottom:24px;max-width:calc(100% - 12px);font-size:11px;background:color-mix(in srgb,var(--panel) 85%,transparent);padding:1px 6px;border-radius:4px;color:var(--ink);display:none;z-index:3}
+#drawui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;align-items:center;gap:6px;background:var(--panel);border:2px solid #e0b800;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3;white-space:nowrap}#drawui b{font-size:14px;padding:0 6px}#drawui button{min-height:40px;padding:0 10px;font-size:14px}
+#rotui{position:absolute;display:none;align-items:center;gap:4px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:4px;box-shadow:0 6px 20px #0003;z-index:2;touch-action:none}
+#rotui button{min-height:40px;min-width:46px;padding:0 8px;font-weight:700}#rotui b{min-width:64px;text-align:center;font-size:15px}#rotui .x{min-width:34px;border:0;color:var(--mute)}
+#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);pointer-events:none;max-width:calc(100% - 24px);text-align:center;z-index:4;background:var(--acc);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;display:none}
+#empty{position:absolute;inset:0;display:none;place-content:center;text-align:center;padding:24px}
+#empty h2{font-size:32px;line-height:1.1;margin:0 0 8px}
+#detail{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:14px 16px 40px}
+#detail h2{font-size:15px;margin:18px 0 6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.stats div{background:var(--greenS);border-radius:8px;padding:6px 8px}
+.stats b{display:block;font-size:20px;line-height:1.2}.stats span{font-size:12px;color:var(--mute)}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
+.warn{color:var(--red);font-size:13px;margin-top:4px}
+.ln{border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0}
+.ln.on{border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 35%,transparent)}
+.ln .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ln .r .mute{margin-right:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+@media(max-width:1000px){main{grid-template-columns:220px minmax(0,1fr)}#detail{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}main{height:auto;grid-template-rows:auto}#mapw{height:62vh}#side{max-height:62vh}}
+#split{display:none}
+@media(max-width:640px){#mapbar{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none;padding-bottom:2px}#mapbar::-webkit-scrollbar{display:none}#mapbar>*{flex:none}}
+@media(min-width:641px) and (max-width:1000px){#list button[data-id]{flex-direction:column;align-items:flex-start;gap:0;min-height:52px}#list button[data-id] b{max-width:100%}}
+#list h3 .fh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#list h3 .fh i{white-space:nowrap;flex:none}
+.ln .r select{max-width:9em}
+@media(max-width:640px){main{grid-template-columns:1fr}#side{max-height:none;height:var(--listH,30vh);border-right:0}#mapw{height:var(--mapH,58vh)}
+#split{display:flex;align-items:center;justify-content:center;height:26px;background:var(--panel);border-block:1px solid var(--line);touch-action:none;cursor:row-resize;user-select:none}
+#split i{width:44px;height:5px;border-radius:3px;background:var(--mute);opacity:.6}#split.on{background:var(--greenS)}#split.on i{background:var(--green);opacity:1}}
+</style>
+<main>
+  <aside id="side">
+    <div class="top"><input id="q" type="search" placeholder="圃場・ラインを検索" aria-label="検索">
+      <select id="flt" aria-label="絞り込み" style="margin-top:8px"><option value="">すべての圃場</option><option value="ab">ABラインだけの圃場（境界なし）</option><option value="bd">境界だけの圃場（ラインなし）</option></select>
+      <div class="fold" style="display:flex;gap:6px;margin-top:8px"><button class="sm" id="fOpen">全部開く</button><button class="sm" id="fClose">全部たたむ</button><button class="sm" id="pickOn">まとめて削除</button></div>
+      <div id="bulk" hidden><span id="bulkN">0件選択</span><button id="bulkAll">表示中を全選択</button><button id="bulkDel" class="pri" style="background:var(--red);border-color:var(--red)">削除</button><button id="bulkX">やめる</button></div></div>
+    <div id="list"></div>
+  </aside>
+  <div id="split" role="separator" aria-orientation="horizontal" aria-label="一覧と地図の大きさを変える（ドラッグ）" tabindex="0" title="ドラッグで大きさを変更／ダブルタップで元に戻す"><i></i></div>
+  <section id="mapw">
+    <div id="tiles"></div>
+    <svg id="map" aria-label="圃場地図"></svg>
+    <a id="attr" href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">出典：国土地理院（地理院タイル 全国最新写真）</a>
+    <div id="mapbar">
+      <button class="sm" id="bAll">全体表示</button>
+      <button class="sm" id="bFit">選択に合わせる</button>
+      <button class="sm acc" id="bAdd">地図でAB追加</button>
+      <button class="sm" id="bFude" style="background:#2f6fd6;border-color:#2f6fd6;color:#fff">筆から作る</button>
+      <button class="sm" id="bDraw" style="background:#e0b800;border-color:#e0b800;color:#1a1a00">境界を描く</button>
+      <button class="sm" id="bPhoto" aria-pressed="true">航空写真</button>
+    </div>
+    <div id="rotui" role="group" aria-label="ABラインの角度"><span id="rPv" style="font-size:13px;font-weight:700;color:var(--acc);padding:0 4px"></span><button id="rM" title="反時計回りに1°">−1°</button><b id="rAz"></b><button id="rP" title="時計回りに1°">＋1°</button><button id="rD" title="このABラインを削除 (Deleteキー)" style="color:var(--red)">削除</button><button class="x" id="rX" title="選択解除" aria-label="選択解除">×</button></div>
+    <div id="bndui" role="group" aria-label="境界の微調整"><b>境界を移動</b><button id="nW" title="西へ (←)" aria-label="西へ">←</button><button id="nN" title="北へ (↑)" aria-label="北へ">↑</button><button id="nS" title="南へ (↓)" aria-label="南へ">↓</button><button id="nE" title="東へ (→)" aria-label="東へ">→</button>
+      <select id="nStep" aria-label="1回の移動量"><option value="0.05">5cm</option><option value="0.1" selected>10cm</option><option value="0.5">50cm</option><option value="1">1m</option></select>
+      <label><input type="checkbox" id="nLines">ABラインも</label><span id="nOff">東0.00m・北0.00m</span><button id="nDel" title="この境界を削除 (Deleteキー)" style="color:var(--red);font-size:14px">削除</button><button id="nX" title="選択解除 (Esc)" aria-label="選択解除" style="min-width:34px;border:0;color:var(--mute)">×</button></div>
+    <div id="fudeui" role="group" aria-label="筆ポリゴンから境界を作る"><b id="fuN">0筆</b><span id="fuA"></span><button id="fuClr">選択解除</button><button id="fuOk" class="pri" style="background:#2f6fd6;border-color:#2f6fd6">境界にする</button><button id="fuImp" title="ほかの地域の筆ポリゴン（FlatGeobuf・GeoJSON）を読み込む">他地域の筆</button><button id="fuX">やめる</button></div>
+    <a id="attr2" href="https://www.maff.go.jp/j/tokei/porigon/" target="_blank" rel="noopener">筆ポリゴン：農林水産省「筆ポリゴンデータ（2026年公開）」を加工して作成</a>
+    <input type="file" id="fuFile" hidden accept=".fgb,.geojson,.json">
+    <div id="drawui" role="group" aria-label="境界の作図"><b id="dwN">0点</b><button id="dwBack">1点戻す</button><button id="dwOk" class="pri">完了</button><button id="dwX">やめる</button></div>
+    <div id="hint"></div>
+    <div id="empty"><div><h2>圃場がまだありません</h2><p class="mute">CHCNAVで書き出したフォルダやzip、shpファイル一式を<br>この画面にドロップするか「ファイル読込」から選んでください。</p></div></div>
+  </section>
+  <aside id="detail"></aside>
+</main>
+
+<style>
+dialog{border:0;border-radius:14px;padding:0;max-width:min(640px,94vw);width:100%;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0008}
+dialog .h{background:var(--green);color:#fff;padding:12px 16px;font-weight:700;font-size:18px}
+dialog .b{padding:14px 16px;max-height:70vh;overflow:auto}
+dialog .f{padding:12px 16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
+.chk{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.chk input[type=checkbox]{width:22px;height:22px;flex:none}
+.chk select{width:auto;padding:4px 6px;font-size:14px;margin-left:auto}
+#dropov{position:fixed;inset:0;background:color-mix(in srgb,var(--green) 80%,transparent);color:#fff;display:none;place-content:center;font-size:28px;z-index:9}
+textarea.out{font:13px/1.4 ui-monospace,monospace;height:240px}
+</style>
+<dialog id="dlg"><div class="h" id="dlgH"></div><div class="b" id="dlgB"></div><div class="f" id="dlgF"></div></dialog>
+<div id="dropov">ここにドロップして読み込み</div>
+<input type="file" id="fFiles" multiple hidden accept=".shp,.shx,.dbf,.prj,.cpg,.zip,.json">
+<input type="file" id="fDir" webkitdirectory multiple hidden>
+
+<script src="jszip.min.js"></script>
+<script src="turf.min.js"></script>
+<script src="flatgeobuf-geojson.min.js"></script>
+<script>
+{
+/* ---------- 基本 ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const R=6378137,D2R=Math.PI/180;
+const PRJ='GEOGCS["WGS 1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.2572236,AUTHORITY["EPSG",7030]],AUTHORITY["EPSG",6326]],PRIMEM["Greenwich",0,AUTHORITY["EPSG",8901]],UNIT["DEGREE",0.0174532925199433],AUTHORITY["EPSG",4326]]';
+
+/* 圃場データ: {id,name,farm,memo,rings:[{p:[lon,lat,...]}],lines:[{id,name,p:[lon,lat,...]}],folder,updated} */
+let fields={},sel=null,selLine=null,pivot='A',selBnd=false,selBndFor=null,addMode=null,undo=[],db=null,mode='local';
+const LS='chc-fields-v1';
+
+/* ---------- 保存 ---------- */
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify(fields))}catch(e){}}
+function lsLoad(){try{return JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){return {}}}
+async function put(f,keepUndo){
+  if(!keepUndo)pushUndo(f.id);
+  f.updated=Date.now();fields[f.id]=f;
+  if(db){try{await db.doc('fields/'+f.id).set(clone(f))}catch(e){toast('保存に失敗しました: '+e.message)}}else lsSave();
+}
+async function del(id,keepUndo){
+  if(!keepUndo)pushUndo(id);
+  delete fields[id];
+  if(db){try{await db.doc('fields/'+id).delete()}catch(e){toast('削除に失敗しました: '+e.message)}}else lsSave();
+}
+function pushUndo(id){undo.push({id,before:fields[id]?clone(fields[id]):null});if(undo.length>50)undo.shift();$('bUndo').disabled=false}
+async function doUndo(){
+  clearTimeout(nTimer);nLast=0;const u=undo.pop();if(!u)return;
+  if(u.before)await put(u.before,true);else await del(u.id,true);
+  $('bUndo').disabled=!undo.length;renderAll();
+}
+
+/* ---------- 座標計算 ---------- */
+const pairs=p=>{const a=[];for(let i=0;i<p.length;i+=2)a.push([p[i],p[i+1]]);return a};
+const okPt=q=>isFinite(q[0])&&isFinite(q[1])&&Math.abs(q[0])<=180&&Math.abs(q[1])<=90&&!(q[0]===0&&q[1]===0);
+const okP=p=>pairs(p).every(okPt);
+function fieldPts(f){const a=[];(f.rings||[]).forEach(r=>{if(okP(r.p))a.push(...pairs(r.p))});(f.lines||[]).forEach(l=>{if(okP(l.p))a.push(...pairs(l.p))});return a}
+function center(pts){let x=0,y=0;pts.forEach(p=>{x+=p[0];y+=p[1]});return [x/pts.length,y/pts.length]}
+function local(lat0){const ky=R*D2R,kx=ky*Math.cos(lat0*D2R);return {kx,ky}}
+function areaM2(ring,lat0){const {kx,ky}=local(lat0);const q=pairs(ring);let s=0;for(let i=0;i<q.length-1;i++)s+=q[i][0]*kx*q[i+1][1]*ky-q[i+1][0]*kx*q[i][1]*ky;return s/2}
+function perim(ring,lat0){const {kx,ky}=local(lat0);const q=pairs(ring);let s=0;for(let i=0;i<q.length-1;i++)s+=Math.hypot((q[i+1][0]-q[i][0])*kx,(q[i+1][1]-q[i][1])*ky);return s}
+function stats(f){
+  const pts=fieldPts(f);if(!pts.length)return {area:0,per:0,n:0};
+  const lat0=center(pts)[1];let area=0,per=0,n=0;
+  (f.rings||[]).filter(r=>okP(r.p)).forEach(r=>{area+=Math.abs(areaM2(r.p,lat0));per+=perim(r.p,lat0);n+=r.p.length/2});
+  return {area,per,n};
+}
+function lineInfo(l){const lat0=l.p[1],{kx,ky}=local(lat0);const n=l.p.length/2;const ax=l.p[0],ay=l.p[1],bx=l.p[2*n-2],by=l.p[2*n-1];
+  const dx=(bx-ax)*kx,dy=(by-ay)*ky;let az=Math.atan2(dx,dy)/D2R;if(az<0)az+=360;
+  let len=0;for(let i=0;i<n-1;i++)len+=Math.hypot((l.p[2*i+2]-l.p[2*i])*kx,(l.p[2*i+3]-l.p[2*i+1])*ky);
+  return {az,len,ab:n===2}}
+function pip(pt,ring){const q=pairs(ring);let c=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const [xi,yi]=q[i],[xj,yj]=q[j];if(((yi>pt[1])!==(yj>pt[1]))&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)c=!c}return c}
+const fmtA=m=>(m/100).toFixed(1);const fmtT=m=>(m/991.736).toFixed(2);
+
+/* ---------- GBK ---------- */
+let gbkMap=null;
+function gbk(){if(gbkMap)return gbkMap;gbkMap=new Map();let dec;try{dec=new TextDecoder('gbk')}catch(e){return gbkMap}
+  const b=new Uint8Array(2);for(let l=0x81;l<=0xFE;l++)for(let t=0x40;t<=0xFE;t++){if(t===0x7F)continue;b[0]=l;b[1]=t;const s=dec.decode(b);if(s.length===1&&s!=='\uFFFD'&&!gbkMap.has(s))gbkMap.set(s,[l,t])}
+  return gbkMap}
+function gbkMissing(s){const m=gbk();return [...new Set([...String(s)].filter(c=>c.charCodeAt(0)>127&&!m.has(c)))]}
+function gbkEncode(s,max){const m=gbk(),out=[];for(const c of String(s)){let b;const cc=c.charCodeAt(0);if(cc<128)b=[cc];else b=m.get(c)||[63];if(out.length+b.length>max)break;out.push(...b)}return out}
+
+/* ---------- 読み込み（shp/dbf） ---------- */
+function parseShp(buf){
+  const v=new DataView(buf),out=[];let o=100;
+  while(o+8<=buf.byteLength){
+    const len=v.getInt32(o+4)*2;const c=o+8;if(c+len>buf.byteLength)break;
+    const t=v.getInt32(c,true);let g={type:t,parts:[]};
+    if([3,5,13,15,23,25].includes(t)){
+      const np=v.getInt32(c+36,true),n=v.getInt32(c+40,true);const ps=[];for(let i=0;i<np;i++)ps.push(v.getInt32(c+44+4*i,true));ps.push(n);
+      const p0=c+44+4*np;for(let k=0;k<np;k++){const a=[];for(let i=ps[k];i<ps[k+1];i++)a.push(v.getFloat64(p0+16*i,true),v.getFloat64(p0+16*i+8,true));g.parts.push(a)}
+    }else if([1,11,21].includes(t)){g.parts.push([v.getFloat64(c+4,true),v.getFloat64(c+12,true)])}
+    out.push(g);o=c+len;
+  }
+  return out;
+}
+function parseDbf(buf,enc){
+  const v=new DataView(buf),u=new Uint8Array(buf);const n=v.getUint32(4,true),hl=v.getUint16(8,true),rl=v.getUint16(10,true);
+  let dec;try{dec=new TextDecoder(enc||'gbk')}catch(e){dec=new TextDecoder('utf-8')}
+  const fl=[];let o=32,pos=1;while(o<hl-1&&u[o]!==0x0D){let nm='';for(let i=0;i<11&&u[o+i];i++)nm+=String.fromCharCode(u[o+i]);const len=u[o+16];fl.push({nm,type:String.fromCharCode(u[o+11]),pos,len});pos+=len;o+=32}
+  const recs=[];for(let r=0;r<n;r++){const b=hl+r*rl;if(b+rl>u.length)break;const rec={};fl.forEach(f=>{rec[f.nm]=dec.decode(u.subarray(b+f.pos,b+f.pos+f.len)).replace(/\0/g,'').trim()});recs.push(rec)}
+  return recs;
+}
+const encOf=s=>{s=String(s||'').trim().toLowerCase();if(!s)return 'gbk';if(/^(utf-?8)$/.test(s))return 'utf-8';if(/936|gbk|gb2312/.test(s))return 'gbk';if(/932|sjis|shift/.test(s))return 'shift_jis';return s};
+const recName=r=>r?(r.Name||r.NAMEC||r.NAME||r.name||Object.values(r).find(x=>x&&isNaN(x))||''):'';
+
+/* ファイル一覧 [{path,name,buf}] から圃場候補を作る */
+async function buildFromFiles(files){
+  const groups={};
+  for(const f of files){const m=f.path.match(/^(.*?)([^/]+)\.(shp|shx|dbf|prj|cpg)$/i);if(!m)continue;const key=m[1]+'\u0000'+m[2];(groups[key]=groups[key]||{dir:m[1],base:m[2]})[m[3].toLowerCase()]=f}
+  const byDir={};
+  for(const g of Object.values(groups)){
+    if(!g.shp)continue;
+    const geoms=parseShp(g.shp.buf);const enc=g.cpg?encOf(new TextDecoder().decode(g.cpg.buf)):'gbk';
+    const recs=g.dbf?parseDbf(g.dbf.buf,enc):[];
+    const d=byDir[g.dir]=byDir[g.dir]||{polys:[],lines:[]};
+    geoms.forEach((ge,i)=>{const nm=recName(recs[i])||g.base;
+      if([5,15,25].includes(ge.type))d.polys.push({name:nm.replace(/_boundary$/i,''),base:g.base,rings:ge.parts.map(p=>({p}))});
+      else if([3,13,23].includes(ge.type))ge.parts.forEach(p=>d.lines.push({id:uid(),name:nm,p}));
+    });
+  }
+  const out=[];
+  for(const [dir,d] of Object.entries(byDir)){
+    const folder=dir.replace(/\/$/,'');const parts=folder.split('/').filter(Boolean);const dirName=parts[parts.length-1]||'';
+    const fs=d.polys.map(pl=>({id:uid(),name:(d.polys.length===1&&dirName)?dirName:pl.name,bname:pl.name,farm:'',memo:'',rings:pl.rings,lines:[]}));
+    if(!fs.length&&d.lines.length)fs.push({id:uid(),name:dirName||'名称未設定',bname:'',farm:'',memo:'',rings:[],lines:[]});
+    d.lines.forEach(l=>{let t=fs[0];if(fs.length>1){const mid=[l.p[0],l.p[1]];t=fs.find(f=>f.rings.some(r=>pip(mid,r.p)))||fs[0]}t.lines.push(l)});
+    /* 上位フォルダ名を農場名の候補に */
+    fs.forEach(f=>{if(parts.length>=2)f.farm=parts[parts.length-2]});
+    out.push(...fs);
+  }
+  return out;
+}
+async function readEntries(list){
+  const files=[];
+  for(const f of list){
+    const path=(f.webkitRelativePath||f._path||f.name).replace(/\\/g,'/');
+    if(/\.zip$/i.test(f.name)){
+      if(!window.JSZip){toast('zipの読み込み部品を読み込めませんでした');continue}
+      const z=await JSZip.loadAsync(await f.arrayBuffer(),{decodeFileName:b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){try{return new TextDecoder('shift_jis').decode(b)}catch(e2){return new TextDecoder('gbk').decode(b)}}}});
+      for(const e of Object.values(z.files)){if(e.dir)continue;files.push({path:e.name,name:e.name.split('/').pop(),buf:await e.async('arraybuffer')})}
+    }else if(/\.json$/i.test(f.name)){
+      try{const j=JSON.parse(await f.text());const arr=Array.isArray(j.fields)?j.fields:Object.values(j.fields||j);return {backup:arr.filter(x=>x&&x.id&&x.name!==undefined)}}catch(e){toast('JSONを読めませんでした')}
+    }else files.push({path,name:f.name,buf:await f.arrayBuffer()});
+  }
+  return {cands:await buildFromFiles(files)};
+}
+async function importFiles(list){
+  if(Array.isArray(list)&&!list.length)return;
+  const r=Array.isArray(list)?await readEntries(list):list;
+  const cands=r.backup||r.cands||[];
+  if(!cands.length){toast('境界・ラインのshpが見つかりませんでした');return}
+  const key=f=>(f.farm||'')+'/'+f.name;const byName={};Object.values(fields).forEach(f=>byName[key(f)]=f);
+  openDlg('読み込む圃場の確認',
+    `<p class="mute">${cands.length}件見つかりました。同じ農場に同じ名前の圃場がある場合は、上書きか新規追加を選べます。</p><div class="row" style="margin:0 0 8px"><button class="sm" id="ia">全選択</button><button class="sm" id="in">全解除</button></div>`+
+    cands.map((c,i)=>{const s=stats(c),ex=byName[key(c)];return `<div class="chk"><input type="checkbox" id="ic${i}" checked><label for="ic${i}" style="margin:0;color:inherit;font-size:15px">${c.farm?esc(c.farm)+' / ':''}<b>${esc(c.name)}</b> <span class="mute">${c.rings.length?fmtA(s.area)+'a':'境界なし'}・ライン${c.lines.length}本</span></label>${ex?`<select id="im${i}" aria-label="既存の扱い"><option value="o">上書き</option><option value="m">ラインを追加</option><option value="n">新規追加</option></select>`:''}</div>`}).join(''),
+    [['キャンセル'],['読み込む','pri',async()=>{
+      let last=null,n=0;$('dlgF').querySelector('.pri').disabled=true;$('dlgF').querySelector('.pri').textContent='保存中…';
+      for(let i=0;i<cands.length;i++){if(!$('ic'+i).checked)continue;const c=cands[i],ex=byName[key(c)],m=$('im'+i)?.value;
+        if(ex&&m==='o'){c.id=ex.id;c.farm=c.farm||ex.farm;c.memo=ex.memo||''}
+        else if(ex&&m==='m'){const f=clone(ex);f.lines.push(...c.lines);if(!f.rings.length)f.rings=c.rings;Object.assign(c,f)}
+        else if(fields[c.id])c.id=uid();
+        await put(c,true);last=c.id;n++}
+      closeDlg();if(last&&n===1){sel=last;selLine=null}else{sel=null}O=null;renderAll();sel?fitSel():fitAll();toast(n+'件読み込みました')}]]);
+  $('ia').onclick=()=>cands.forEach((c,i)=>$('ic'+i).checked=true);$('in').onclick=()=>cands.forEach((c,i)=>$('ic'+i).checked=false);
+}
+
+/* ---------- 書き出し（CHCNAV形式シェープ） ---------- */
+function writeShp(type,recs){/* recs: [[flat parts...]] */
+  const isZ=type>10;const bodies=recs.map(parts=>{
+    const n=parts.reduce((s,p)=>s+p.length/2,0),np=parts.length;
+    const len=44+4*np+16*n+(isZ?32+16*n:0);const b=new DataView(new ArrayBuffer(len));
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;parts.forEach(p=>{for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1])}});
+    b.setInt32(0,type,true);[x0,y0,x1,y1].forEach((v,i)=>b.setFloat64(4+8*i,v,true));b.setInt32(36,np,true);b.setInt32(40,n,true);
+    let k=0;parts.forEach((p,i)=>{b.setInt32(44+4*i,k,true);k+=p.length/2});
+    let o=44+4*np;parts.forEach(p=>{for(let i=0;i<p.length;i+=2){b.setFloat64(o,p[i],true);b.setFloat64(o+8,p[i+1],true);o+=16}});
+    if(isZ){o+=16;o+=8*n;/* Z=0 */b.setFloat64(o,NaN,true);b.setFloat64(o+8,NaN,true);o+=16;for(let i=0;i<n;i++){b.setFloat64(o,NaN,true);o+=8}}
+    return {b,box:[x0,y0,x1,y1]};
+  });
+  const total=100+bodies.reduce((s,x)=>s+8+x.b.byteLength,0);
+  const shp=new DataView(new ArrayBuffer(total)),shx=new DataView(new ArrayBuffer(100+8*bodies.length));
+  const box=bodies.reduce((a,x)=>[Math.min(a[0],x.box[0]),Math.min(a[1],x.box[1]),Math.max(a[2],x.box[2]),Math.max(a[3],x.box[3])],[Infinity,Infinity,-Infinity,-Infinity]);
+  [[shp,total],[shx,100+8*bodies.length]].forEach(([d,l])=>{d.setInt32(0,9994);d.setInt32(24,l/2);d.setInt32(28,1000,true);d.setInt32(32,type,true);box.forEach((v,i)=>d.setFloat64(36+8*i,bodies.length?v:0,true))});
+  let o=100;bodies.forEach((x,i)=>{shp.setInt32(o,i+1);shp.setInt32(o+4,x.b.byteLength/2);new Uint8Array(shp.buffer).set(new Uint8Array(x.b.buffer),o+8);shx.setInt32(100+8*i,o/2);shx.setInt32(104+8*i,x.b.byteLength/2);o+=8+x.b.byteLength});
+  return {shp:shp.buffer,shx:shx.buffer};
+}
+function writeDbf(names){
+  const flds=[['POIID','N',9,0],['NAMEC','C',254,9],['Id','N',9,263],['Name','C',254,272]];
+  const hl=161,rl=527,n=names.length;const u=new Uint8Array(hl+rl*n);const v=new DataView(u.buffer);
+  const d=new Date();u[0]=3;u[1]=d.getFullYear()%100;u[2]=d.getMonth()+1;u[3]=d.getDate();v.setUint32(4,n,true);v.setUint16(8,hl,true);v.setUint16(10,rl,true);
+  flds.forEach(([nm,t,len,off],i)=>{const o=32+32*i;for(let k=0;k<nm.length;k++)u[o+k]=nm.charCodeAt(k);u[o+11]=t.charCodeAt(0);v.setUint32(o+12,off,true);u[o+16]=len});
+  u[160]=0x0D;
+  names.forEach((nm,r)=>{const b=hl+r*rl;u.fill(32,b,b+rl);
+    const num=(x,o)=>{const s=String(x).padStart(9,' ');for(let k=0;k<9;k++)u[b+o+k]=s.charCodeAt(k)};
+    const str=(s,o)=>{gbkEncode(s,254).forEach((c,k)=>u[b+o+k]=c)};
+    num(r+1,1);str(nm,10);num(0,264);str(nm,273)});
+  return u.buffer;
+}
+function closeCW(p){const a=p.slice();if(a[0]!==a[a.length-2]||a[1]!==a[a.length-1])a.push(a[0],a[1]);
+  let s=0;for(let i=0;i<a.length-2;i+=2)s+=a[i]*a[i+3]-a[i+2]*a[i+1];if(s>0){const q=pairs(a).reverse();return q.flat()}return a}
+const safeFile=s=>String(s).replace(/[\\/:*?"<>|]/g,'_').trim()||'圃場';
+function chcFiles(list){
+  const out=[],used={},z={file:(path,data)=>out.push({path,data})};
+  list.forEach(f=>{
+    let dir='Farm/'+safeFile(f.farm||'DefaultFarm')+'/'+safeFile(f.name);if(used[dir]){let k=2;while(used[dir+'_'+k])k++;dir+='_'+k}used[dir]=1;dir+='/';
+    if(f.rings.length){const bn=f.bname||f.name,base=safeFile(bn)+'_boundary';const w=writeShp(15,[f.rings.map(r=>closeCW(r.p))]);
+      z.file(dir+base+'.shp',w.shp);z.file(dir+base+'.shx',w.shx);z.file(dir+base+'.dbf',writeDbf([bn+'_boundary']));z.file(dir+base+'.prj',PRJ);z.file(dir+base+'.cpg','GBK')}
+    if(f.lines.length){const w=writeShp(13,f.lines.map(l=>[l.p]));
+      z.file(dir+'NavLine.shp',w.shp);z.file(dir+'NavLine.shx',w.shx);z.file(dir+'NavLine.dbf',writeDbf(f.lines.map(l=>l.name)));z.file(dir+'NavLine.prj',PRJ);z.file(dir+'NavLine.cpg','GBK')}
+  });
+  return out;
+}
+async function chcZip(list){const z=new JSZip();chcFiles(list).forEach(f=>z.file(f.path,f.data));return z.generateAsync({type:'blob'})}
+function toKML(list){const c=p=>pairs(p).map(q=>q[0]+','+q[1]+',0').join(' ');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>圃場ライン</name>
+<Style id="b"><LineStyle><color>ff336a2d</color><width>2</width></LineStyle><PolyStyle><color>4d336a2d</color></PolyStyle></Style>
+<Style id="l"><LineStyle><color>ff127aec</color><width>3</width></LineStyle></Style>
+${list.map(f=>`<Folder><name>${esc(f.name)}</name>${f.rings.map(r=>`<Placemark><name>${esc(f.name)}_boundary</name><styleUrl>#b</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${c(r.p)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`).join('')}${f.lines.map(l=>`<Placemark><name>${esc(l.name)}</name><styleUrl>#l</styleUrl><LineString><coordinates>${c(l.p)}</coordinates></LineString></Placemark>`).join('')}</Folder>`).join('\n')}
+</Document></kml>`}
+function toGeo(list){const feats=[];list.forEach(f=>{f.rings.forEach(r=>feats.push({type:'Feature',properties:{field:f.name,farm:f.farm,kind:'boundary',name:f.name+'_boundary'},geometry:{type:'Polygon',coordinates:[pairs(r.p)]}}));f.lines.forEach(l=>feats.push({type:'Feature',properties:{field:f.name,farm:f.farm,kind:'line',name:l.name},geometry:{type:'LineString',coordinates:pairs(l.p)}}))});return JSON.stringify({type:'FeatureCollection',features:feats},null,1)}
+function toCSV(list){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';const rows=[['農場','圃場','種類','名前','A緯度','A経度','B緯度','B経度','方位角(度)','長さ(m)','面積(a)'].join(',')];
+  list.forEach(f=>{const s=stats(f);if(f.rings.length)rows.push([q(f.farm),q(f.name),'境界',q(f.name+'_boundary'),'','','','','','',fmtA(s.area)].join(','));
+    f.lines.forEach(l=>{const i=lineInfo(l),n=l.p.length;rows.push([q(f.farm),q(f.name),i.ab?'ABライン':'ライン',q(l.name),l.p[1].toFixed(9),l.p[0].toFixed(9),l.p[n-1].toFixed(9),l.p[n-2].toFixed(9),i.az.toFixed(2),i.len.toFixed(2),''].join(','))})});
+  return '\uFEFF'+rows.join('\r\n')}
+
+let dl=null;
+async function save(filename,blob,textForCopy){
+  try{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);toast('「'+filename+'」を保存しました');return}catch(e){}
+  if(textForCopy!=null){openDlg(filename,`<p class="mute">このページからは直接保存できないため、内容をコピーしてファイルとして保存してください。</p><textarea class="out" readonly>${esc(textForCopy)}</textarea>`,[['閉じる'],['コピー','pri',async()=>{try{await navigator.clipboard.writeText(textForCopy);toast('コピーしました')}catch(e){toast('コピーできませんでした')}}]])}
+  else toast('このページからはファイルを保存できません');
+}
+function exportDlg(){
+  const all=Object.values(fields).sort(sorter);if(!all.length){toast('書き出す圃場がありません');return}
+  openDlg('書き出し',`<div class="row" style="margin:0 0 8px"><button class="sm" id="xa">全選択</button><button class="sm" id="xn">全解除</button></div>`+
+    all.map(f=>{const miss=[...new Set([f.name,f.farm,f.bname||'',...f.lines.map(l=>l.name)].flatMap(gbkMissing))];return `<div class="chk"><input type="checkbox" id="x_${f.id}" ${sel?(f.id===sel?'checked':''):'checked'}><label for="x_${f.id}" style="margin:0;color:inherit;font-size:15px">${esc(f.farm?f.farm+' / ':'')}<b>${esc(f.name)}</b> <span class="mute">ライン${f.lines.length}本</span>${miss.length?` <span class="warn">「${esc(miss.join(''))}」は?になります</span>`:''}</label></div>`}).join('')+
+    `<p class="mute" style="margin-top:12px">CHCNAV形式は、NX510の書き出しと同じ「Farm／農場名／圃場名／」の階層に、境界（〇〇_boundary）とNavLineのshp一式（文字コードGBK）を入れたzipです。展開した「Farm」フォルダをUSBメモリにコピーして、NX510の読み込みから取り込んでください。</p>`,
+    [['閉じる'],['CSV','',()=>go('csv')],['GeoJSON','',()=>go('geojson')],['KML','',()=>go('kml')],['JSONバックアップ','',()=>go('json')],['CHCNAV形式 (zip)',dsk?.fs?'':'pri',()=>go('chc')],...(dsk?.fs?[['USB・フォルダへ直接書き出し','pri',()=>go('disk')]]:[])]);
+  $('xa').onclick=()=>all.forEach(f=>$('x_'+f.id).checked=true);$('xn').onclick=()=>all.forEach(f=>$('x_'+f.id).checked=false);
+  async function go(k){const list=all.filter(f=>$('x_'+f.id).checked);if(!list.length){toast('圃場を選んでください');return}
+    const nm=list.length===1?safeFile(list[0].name):'圃場ライン_'+new Date().toLocaleDateString('sv').replace(/-/g,'');
+    if(k==='disk'){closeDlg();diskDlg('export',list);return}
+    if(k==='chc'){if(!window.JSZip){toast('zip作成部品を読み込めませんでした');return}await save(nm+'_CHCNAV.zip',await chcZip(list))}
+    if(k==='kml'){const t=toKML(list);await save(nm+'.kml',new Blob([t],{type:'application/vnd.google-earth.kml+xml'}),t)}
+    if(k==='geojson'){const t=toGeo(list);await save(nm+'.geojson',new Blob([t],{type:'application/geo+json'}),t)}
+    if(k==='csv'){const t=toCSV(list);await save(nm+'.csv',new Blob([t],{type:'text/csv'}),t)}
+    if(k==='json'){const t=JSON.stringify({app:'chc-field-manager',version:1,fields:list});await save(nm+'_backup.json',new Blob([t],{type:'application/json'}),t)}}
+}
+
+/* ---------- 境界とABラインの最適化 ---------- */
+function edgesOf(f,minLen){
+  const ring=(f.rings||[]).find(r=>okP(r.p));if(!ring)return null;
+  let q=pairs(ring.p);if(q.length>3&&q[0][0]===q[q.length-1][0]&&q[0][1]===q[q.length-1][1])q=q.slice(0,-1);if(q.length<3)return null;
+  const c0=center(q),{kx,ky}=local(c0[1]);const P=q.map(p=>[(p[0]-c0[0])*kx,(p[1]-c0[1])*ky]),n=P.length;
+  const toLL=m=>[m[0]/kx+c0[0],m[1]/ky+c0[1]];
+  const dSeg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;return Math.abs((p[0]-a[0])*dy-(p[1]-a[1])*dx)/L};
+  /* 閉じた輪のDouglas-Peucker */
+  let far=0,fd=0;P.forEach((p,i)=>{const d=Math.hypot(p[0]-P[0][0],p[1]-P[0][1]);if(d>fd){fd=d;far=i}});
+  const keep=new Set([0,far]);const tol=0.6;
+  const dp=(i,j)=>{/* i→j を循環で */const idx=[];for(let k=i;k!==j;k=(k+1)%n)idx.push(k);idx.push(j);if(idx.length<3)return;let mx=0,mi=-1;for(let t=1;t<idx.length-1;t++){const d=dSeg(P[idx[t]],P[i],P[j]);if(d>mx){mx=d;mi=idx[t]}}if(mx>tol){keep.add(mi);dp(i,mi);dp(mi,j)}};
+  dp(0,far);dp(far,0);
+  const K=[...keep].sort((a,b)=>a-b);
+  let segs=K.map((k,i)=>({i0:k,i1:K[(i+1)%K.length]}));
+  const dirOf=s=>Math.atan2(P[s.i1][1]-P[s.i0][1],P[s.i1][0]-P[s.i0][0]);
+  const angD=(a,b)=>{let d=Math.abs(a-b)%(2*Math.PI);return d>Math.PI?2*Math.PI-d:d};
+  /* 同じ向きの隣り合う区間をつなぐ（循環） */
+  let changed=true;while(changed&&segs.length>2){changed=false;for(let i=0;i<segs.length;i++){const a=segs[i],b=segs[(i+1)%segs.length];if(segs.length<=2)break;
+    const m={i0:a.i0,i1:b.i1};const cnt=((m.i1-m.i0+n)%n)+1;let ok=angD(dirOf(a),dirOf(b))<8*D2R;
+    if(ok){for(let k=m.i0,t=0;t<cnt;k=(k+1)%n,t++)if(dSeg(P[k],P[m.i0],P[m.i1])>tol*2){ok=false;break}}
+    if(ok){const j=(i+1)%segs.length;segs[i]=m;segs.splice(j,1);changed=true;break}}}
+  const out=[];
+  segs.forEach(sg=>{const idx=[];for(let k=sg.i0;k!==sg.i1;k=(k+1)%n)idx.push(k);idx.push(sg.i1);
+    let pts=idx.map(k=>P[k]).filter(p=>dSeg(p,P[sg.i0],P[sg.i1])<=tol*1.5);if(pts.length<2)pts=[P[sg.i0],P[sg.i1]];
+    const c=[pts.reduce((s,p)=>s+p[0],0)/pts.length,pts.reduce((s,p)=>s+p[1],0)/pts.length];
+    let sxx=0,sxy=0,syy=0;pts.forEach(p=>{const x=p[0]-c[0],y=p[1]-c[1];sxx+=x*x;sxy+=x*y;syy+=y*y});
+    const th=0.5*Math.atan2(2*sxy,sxx-syy);let d=[Math.cos(th),Math.sin(th)];const ch=[P[sg.i1][0]-P[sg.i0][0],P[sg.i1][1]-P[sg.i0][1]];if(d[0]*ch[0]+d[1]*ch[1]<0)d=[-d[0],-d[1]];
+    const ts=idx.map(k=>(P[k][0]-c[0])*d[0]+(P[k][1]-c[1])*d[1]);const t0=Math.min(...ts),t1=Math.max(...ts);
+    if(t1-t0>=minLen)out.push({c,d,t0,t1,len:t1-t0});});
+  return {edges:out,kx,ky,c0,toLL,toM:ll=>[(ll[0]-c0[0])*kx,(ll[1]-c0[1])*ky]};
+}
+const azOfD=d=>{let a=Math.atan2(d[0],d[1])/D2R;return a<0?a+360:a};
+function planField(f,o){
+  const E=edgesOf(f,o.minLen);if(!E)return null;const {edges,toLL,toM}=E;const used=new Set();const fixes=[],oks=[],none=[];
+  f.lines.forEach(l=>{if(l.p.length!==4||!okP(l.p)){return}
+    const a=toM([l.p[0],l.p[1]]),b=toM([l.p[2],l.p[3]]);const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;const u=[(b[0]-a[0])/L,(b[1]-a[1])/L],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    let best=null;edges.forEach((e,ei)=>{const dot=u[0]*e.d[0]+u[1]*e.d[1];const ang=Math.acos(Math.min(1,Math.abs(dot)))/D2R;if(ang>o.tol)return;
+      const off=(m[0]-e.c[0])*-e.d[1]+(m[1]-e.c[1])*e.d[0];const t=(m[0]-e.c[0])*e.d[0]+(m[1]-e.c[1])*e.d[1];const out=Math.max(0,e.t0-t,t-e.t1);
+      const dist=Math.hypot(off,out);if(dist>o.maxDist)return;const sc=dist+ang*2;if(!best||sc<best.sc)best={ei,ang,off,sc,sg:dot<0?-1:1}});
+    if(!best){none.push(l);return}
+    used.add(best.ei);const e=edges[best.ei];const off=o.snap?0:best.off;const nrm=[-e.d[1],e.d[0]];
+    const pt=t=>toLL([e.c[0]+e.d[0]*t+nrm[0]*off,e.c[1]+e.d[1]*t+nrm[1]*off]);
+    /* 元のA・Bを新しい線へ投影し、長さと位置をなるべく保つ */
+    const prj=q=>(q[0]-e.c[0])*e.d[0]+(q[1]-e.c[1])*e.d[1];const mt=prj(m),h=L/2*best.sg;const A=pt(mt-h),B=pt(mt+h);const np=[A[0],A[1],B[0],B[1]];
+    const mv=Math.max(Math.hypot(...[0,1].map(i=>toM([np[0],np[1]])[i]-a[i])),Math.hypot(...[0,1].map(i=>toM([np[2],np[3]])[i]-b[i])));
+    const shift=Math.abs(best.off-off);
+    const item={l,np,oldAz:lineInfo(l).az,newAz:azOfD(best.sg>0?e.d:[-e.d[0],-e.d[1]]),ang:best.ang,mv,shift,edge:best.ei};
+    if(best.ang<0.3&&shift<=0.3)oks.push(item);else fixes.push(item)});
+  const adds=edges.map((e,ei)=>({e,ei})).filter(x=>!used.has(x.ei)).map(({e,ei})=>{const A=toLL([e.c[0]+e.d[0]*e.t0,e.c[1]+e.d[1]*e.t0]),B=toLL([e.c[0]+e.d[0]*e.t1,e.c[1]+e.d[1]*e.t1]);return {np:[A[0],A[1],B[0],B[1]],len:e.len,az:azOfD(e.d),edge:ei}});
+  return {edges,fixes,oks,adds,none};
+}
+let optO={minLen:15,tol:10,maxDist:30,snap:false};
+function optDlg(scopeAll,mode){mode=mode==='add'?'add':'fix';const FX=mode==='fix';
+  const list=(scopeAll?Object.values(fields).sort(sorter):[fields[sel]]).filter(Boolean);
+  const plans=list.map(f=>({f,pl:planField(f,optO)})).filter(x=>x.pl);
+  const skipped=list.length-plans.length;
+  let nF=0,nA=0;plans.forEach(x=>{if(FX)nF+=x.pl.fixes.length;else nA+=x.pl.adds.length});
+  const body=`<div class="g2"><div><label for="oMin">辺とみなす最小の長さ m</label><input id="oMin" inputmode="decimal" value="${optO.minLen}"></div><div><label for="oTol">対応させる角度の範囲 °</label><input id="oTol" inputmode="decimal" value="${optO.tol}"></div><div><label for="oDist">辺からの距離の上限 m</label><input id="oDist" inputmode="decimal" value="${optO.maxDist}"></div><div ${FX?'':'hidden'}><label for="oSnap">修正するときの位置</label><select id="oSnap"><option value="0" ${optO.snap?'':'selected'}>辺からの距離を保つ</option><option value="1" ${optO.snap?'selected':''}>辺の上に合わせる</option></select></div></div>
+  <p class="mute">${FX?'今あるABラインを、向きと距離がいちばん近い境界の辺に対応させ、角度が0.3°以上ずれていれば辺と平行に直します（長さと位置はなるべく保ちます）。新しいラインは作りません。':'境界から直線の辺を取り出し、どのABラインも対応していない辺に、その辺に沿った新しいABラインを作ります。今あるラインは変更しません。'}</p>
+  <p><b>${FX?`修正 ${nF}本`:`新規 ${nA}本`}</b>${skipped?` <span class="mute">（境界のない${skipped}圃場は対象外）</span>`:''}</p>`+
+  plans.map(({f,pl},pi)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0"><div><b>${esc(f.name)}</b> <span class="mute">${f.farm?esc(f.farm)+'・':''}辺${pl.edges.length}本・${FX?`ずれなし${pl.oks.length}本${pl.none.length?'・対応する辺なし'+pl.none.length+'本（変更しません）':''}`:`ラインのある辺${pl.edges.length-pl.adds.length}本`}</span></div>
+    ${!FX?'':pl.fixes.map((x,i)=>`<div class="chk" style="border:0;padding:3px 0"><input type="checkbox" id="of${pi}_${i}" checked><label for="of${pi}_${i}" style="margin:0;color:inherit;font-size:14px">修正：${esc(x.l.name)} <span class="mute">方位 ${x.oldAz.toFixed(1)}°→${x.newAz.toFixed(1)}°（ずれ${x.ang.toFixed(1)}°、端点の移動 最大${x.mv.toFixed(2)}m）</span></label></div>`).join('')}
+    ${FX?'':pl.adds.map((x,i)=>`<div class="chk" style="border:0;padding:3px 0"><input type="checkbox" id="oa${pi}_${i}" checked><label for="oa${pi}_${i}" style="margin:0;color:inherit;font-size:14px">新規：辺 ${x.len.toFixed(1)}m <span class="mute">方位 ${x.az.toFixed(1)}°</span></label></div>`).join('')}
+    ${(FX?!pl.fixes.length:!pl.adds.length)?`<div class="mute" style="font-size:14px">${FX?'修正するラインはありません':'ラインのない辺はありません'}</div>`:''}</div>`).join('');
+  openDlg((FX?'ABラインの最適化':'ラインのない辺にABライン追加')+(scopeAll?'（全圃場）':''),body,[['閉じる'],['チェックしたものを反映','pri',async()=>{
+    let cnt=0,mx=0;Object.values(fields).forEach(x=>x.lines.forEach(l=>{const m=l.name.match(/(\d+)\s*$/);if(m)mx=Math.max(mx,+m[1])}));
+    for(let pi=0;pi<plans.length;pi++){const {f,pl}=plans[pi];const g=clone(fields[f.id]);let ch=false;
+      if(FX)pl.fixes.forEach((x,i)=>{if(!$(`of${pi}_${i}`).checked)return;const l=g.lines.find(y=>y.id===x.l.id);if(l){l.p=x.np;ch=true;cnt++}});
+      if(!FX)pl.adds.forEach((x,i)=>{if(!$(`oa${pi}_${i}`).checked)return;g.lines.push({id:uid(),name:'ABライン_'+(++mx),p:x.np});ch=true;cnt++});
+      if(ch)await put(g)}
+    closeDlg();selLine=null;renderAll();toast(cnt?cnt+(FX?'本のABラインを修正しました':'本のABラインを追加しました')+'（元に戻す可）':'変更はありませんでした')}]]);
+  const re=()=>{const v=+$('oMin').value,t=+$('oTol').value,dd=+$('oDist').value;if(isFinite(v)&&v>0)optO.minLen=v;if(isFinite(t)&&t>0&&t<=45)optO.tol=t;if(isFinite(dd)&&dd>0)optO.maxDist=dd;optO.snap=$('oSnap').value==='1';optDlg(scopeAll,mode)};
+  ['oMin','oTol','oDist','oSnap'].forEach(id=>$(id).onchange=re);
+}
+
+/* ---------- 重複チェック ---------- */
+const SUF=/\s*[（(]\s*(\d+)\s*[)）]\s*$/;
+const sufN=f=>{const m=f.name.match(SUF);return m?+m[1]:-1};
+const sig=f=>JSON.stringify([(f.rings||[]).map(r=>r.p),(f.lines||[]).map(l=>l.p)]);
+function dupGroups(cross){const g={};Object.values(fields).forEach(f=>{const base=f.name.replace(SUF,'').trim();const k=(cross?'':(f.farm||''))+'\u0000'+base;(g[k]=g[k]||{base,a:[]}).a.push(f)});
+  return Object.values(g).filter(x=>x.a.length>1).map(({base,a})=>{a.sort((x,y)=>sufN(x)-sufN(y)||(x.farm||'').localeCompare(y.farm||'','ja'));const keep=a.find(f=>sufN(f)<0)||a[0];return {base,keep,del:a.filter(f=>f!==keep)}}).sort((x,y)=>x.base.localeCompare(y.base,'ja'))}
+function dupDlg(cross){
+  const gs=dupGroups(cross);const nDel=gs.reduce((s,g)=>s+g.del.filter(f=>sufN(f)>=0).length,0);
+  const row=(f,keep)=>{const same=keep&&sig(f)===sig(keep),s=stats(f);return `${f.farm&&cross?esc(f.farm)+' / ':''}<b>${esc(f.name)}</b> <span class="mute">${f.rings.length?fmtA(s.area)+'a':'境界なし'}・ライン${f.lines.length}本</span>${keep?(same?' <span class="mute">（残すものと同じ内容）</span>':' <span class="warn" style="display:inline">内容が違います</span>'):''}`};
+  openDlg('重複した圃場',
+    `<label class="chk" style="color:inherit;margin:0 0 8px"><input type="checkbox" id="dpX" ${cross?'checked':''}>別の農場にある同じ名前も重複として扱う</label>`+
+    (gs.length?`<p class="mute">名前の末尾に「(1)」「（2）」のような番号が付いたものを削除候補にしています。番号なしの圃場がない場合は、いちばん小さい番号を残します。</p>`+
+    gs.map((g,gi)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0"><div style="font-size:14px">残す：${row(g.keep)}</div>${g.del.map((f,i)=>`<div class="chk" style="border:0;padding:4px 0"><input type="checkbox" id="dp${gi}_${i}" ${sufN(f)>=0?'checked':''}><label for="dp${gi}_${i}" style="margin:0;color:inherit;font-size:14px">削除：${row(f,g.keep)}</label></div>`).join('')}</div>`).join('')
+    :`<p>重複した圃場は見つかりませんでした。</p>`),
+    gs.length?[['閉じる'],['チェックしたものを削除','pri',async()=>{
+      const ids=[];gs.forEach((g,gi)=>g.del.forEach((f,i)=>{if($(`dp${gi}_${i}`).checked)ids.push(f.id)}));
+      if(!ids.length){toast('削除するものを選んでください');return}
+      for(const id of ids)await del(id);
+      if(ids.includes(sel)){sel=null;selLine=null}closeDlg();renderAll();toast(ids.length+'件削除しました（元に戻すで1件ずつ戻せます）')}]]:[['閉じる']]);
+  $('dpX').onchange=e=>dupDlg(e.target.checked);
+  if(gs.length)$('dlgF').querySelector('.pri').textContent=`チェックしたものを削除（候補${nDel}件）`;
+}
+
+/* ---------- ダイアログ・通知 ---------- */
+function openDlg(h,body,btns){$('dlgH').textContent=h;$('dlgB').innerHTML=body;const F=$('dlgF');F.innerHTML='';
+  btns.forEach(([t,cls,fn])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=fn||closeDlg;F.appendChild(b)});$('dlg').showModal()}
+function closeDlg(){$('dlg').close()}
+let tt;function toast(t){const h=$('hint');h.textContent=t;h.style.display='block';clearTimeout(tt);tt=setTimeout(()=>{h.style.display=(addMode||bMode||fMode)?'block':'none';if(addMode)h.textContent=addMsg();if(bMode)h.textContent=drawMsg();if(fMode)updFude()},2600)}
+
+/* ---------- 一覧 ---------- */
+const sorter=(a,b)=>(a.farm||'').localeCompare(b.farm||'','ja')||a.name.localeCompare(b.name,'ja',{numeric:true});
+function renderList(){
+  const q=$('q').value.trim().toLowerCase(),fl=$('flt').value;
+  const hasB=f=>(f.rings||[]).some(r=>okP(r.p)),isAB=f=>!hasB(f)&&f.lines.length>0,isBD=f=>hasB(f)&&!f.lines.length;
+  const vals=Object.values(fields);const nAB=vals.filter(isAB).length,nBD=vals.filter(isBD).length;
+  $('flt').options[1].textContent=`ABラインだけの圃場（境界なし）${nAB}件`;$('flt').options[2].textContent=`境界だけの圃場（ラインなし）${nBD}件`;
+  const all=vals.sort(sorter).filter(f=>fl==='ab'?isAB(f):fl==='bd'?isBD(f):true).filter(f=>!q||[f.name,f.farm,f.memo,...f.lines.map(l=>l.name)].join(' ').toLowerCase().includes(q));
+  const g={};all.forEach(f=>(g[f.farm||'農場未設定']=g[f.farm||'農場未設定']||[]).push(f));
+  if(sel!==lastSel){lastSel=sel;const sf=fields[sel];if(sf&&folded.has(sf.farm||'')){folded.delete(sf.farm||'');saveFold()}}
+  const searching=!!q;
+  $('list').innerHTML=Object.entries(g).map(([k,a])=>`<h3><button class="fh" title="クリックで開閉・ダブルクリック（スマホは長押し）で農場名を変更" data-fk="${esc(a[0].farm||'')}" aria-expanded="${searching||!folded.has(a[0].farm||'')}"><span class="cv" aria-hidden="true">▼</span><b>${esc(k)}</b><i>${a.length}圃場</i></button><button class="fe" data-farm="${esc(a[0].farm||'')}" title="農場名を変更" aria-label="「${esc(k)}」の名前を変更">変更</button></h3><div class="grp"${!searching&&folded.has(a[0].farm||'')?' hidden':''}>`+a.map(f=>{const s=stats(f);return `<div class="fr">${pickMode?`<input type="checkbox" class="fc" data-c="${esc(f.id)}" ${picked.has(f.id)?'checked':''} aria-label="「${esc(f.name)}」を選択">`:''}<button data-id="${esc(f.id)}" class="${f.id===sel?'on':''}" title="ダブルクリック（スマホは長押し）で名前を変更"><b>${esc(f.name)}</b><small>${f.rings.some(r=>okP(r.p))?fmtA(s.area)+'a':'境界なし'}・${f.lines.length}本</small></button>${pickMode?'':`<button class="fd" data-del="${esc(f.id)}" title="圃場を削除" aria-label="「${esc(f.name)}」を削除"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>`}</div>`}).join('')+'</div>').join('')||`<p class="mute" style="padding:12px">${q||fl?'該当なし':'圃場はまだありません'}</p>`;
+  $('empty').style.display=Object.keys(fields).length?'none':'grid';
+}
+let pickMode=false;const picked=new Set();
+function updBulk(){$('bulk').hidden=!pickMode;$('pickOn').hidden=pickMode;[...picked].forEach(id=>{if(!fields[id])picked.delete(id)});$('bulkN').textContent=picked.size+'件選択';$('bulkDel').disabled=!picked.size}
+function delFieldsDlg(ids){const fs=ids.map(id=>fields[id]).filter(Boolean);if(!fs.length)return;const nl=fs.reduce((s,f)=>s+f.lines.length,0);
+  openDlg('圃場を削除',`<p>${fs.length===1?`「${esc(fs[0].name)}」`:fs.length+'圃場'}と、そのABライン${nl}本を削除します。</p>${fs.length>1?`<ul style="max-height:200px;overflow:auto;font-size:14px">${fs.map(f=>`<li>${esc(f.farm?f.farm+' / ':'')}${esc(f.name)}</li>`).join('')}</ul>`:''}<p class="mute">間違えたときは「元に戻す」で1圃場ずつ戻せます。</p>`,
+    [['キャンセル'],['削除する','pri',async()=>{closeDlg();for(const f of fs){await del(f.id);picked.delete(f.id)}if(!fields[sel]){sel=null;selLine=null}if(pickMode&&!picked.size){pickMode=false}renderAll();updBulk();toast(fs.length+'圃場を削除しました（元に戻す可）')}]]);
+  $('dlgF').querySelector('.pri').style.cssText='background:var(--red);border-color:var(--red)'}
+$('pickOn').onclick=()=>{pickMode=true;picked.clear();renderList();updBulk()};
+$('bulkX').onclick=()=>{pickMode=false;picked.clear();renderList();updBulk()};
+$('bulkAll').onclick=()=>{document.querySelectorAll('#list .fc').forEach(c=>picked.add(c.dataset.c));document.querySelectorAll('#list .grp[hidden] .fc').forEach(c=>picked.delete(c.dataset.c));renderList();updBulk()};
+$('bulkDel').onclick=()=>delFieldsDlg([...picked]);
+$('list').addEventListener('change',e=>{const c=e.target.closest('.fc');if(!c)return;if(c.checked)picked.add(c.dataset.c);else picked.delete(c.dataset.c);updBulk()});
+let folded=new Set(),lastSel=null;try{folded=new Set(JSON.parse(localStorage.getItem('chc-fold')||'[]'))}catch(e){}
+function saveFold(){try{localStorage.setItem('chc-fold',JSON.stringify([...folded]))}catch(e){}}
+$('fOpen').onclick=()=>{folded.clear();saveFold();renderList()};
+$('fClose').onclick=()=>{Object.values(fields).forEach(f=>folded.add(f.farm||''));saveFold();renderList()};
+function listClick(e){const fh=e.target.closest('button.fh');if(fh){const k=fh.dataset.fk;if(folded.has(k))folded.delete(k);else folded.add(k);saveFold();renderList();return}const fe=e.target.closest('button.fe');if(fe){farmRenameDlg(fe.dataset.farm);return}const fd=e.target.closest('button.fd');if(fd){delFieldsDlg([fd.dataset.del]);return}const b=e.target.closest('button[data-id]');if(!b)return;
+  if(pickMode){const id=b.dataset.id;if(picked.has(id))picked.delete(id);else picked.add(id);renderList();updBulk();return}sel=b.dataset.id;selLine=null;renderAll();fitSel()}
+/* 名前の変更：パソコンはダブルクリック、スマホは長押し */
+let lpT=null,lpFired=false,lpStart=null,lastTap={k:null,t:0};
+const listKey=t=>{if(t.closest('.fe,.fd,.fc'))return null;const fh=t.closest('button.fh');if(fh)return {kind:'farm',k:fh.dataset.fk};const b=t.closest('button[data-id]');if(b&&!pickMode)return {kind:'field',k:b.dataset.id};return null};
+function renameFieldDlg(id){const f=fields[id];if(!f)return;
+  openDlg('圃場名の変更',`<label for="rnF" style="margin-top:0">新しい圃場名${f.farm?`（${esc(f.farm)}）`:''}</label><input id="rnF" value="${esc(f.name)}"><div id="rnW" class="warn"></div>`,
+    [['キャンセル'],['変更','pri',()=>{const nv=$('rnF').value.trim();closeDlg();if(nv&&nv!==f.name)fieldRename(id,nv)}]]);
+  const i=$('rnF'),ck=()=>{const m=gbkMissing(i.value);$('rnW').textContent=m.length?`「${m.join('')}」はNX510の文字コード（GBK）にない文字です`:''};
+  i.oninput=ck;i.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('dlgF').querySelector('.pri').click()}};ck();setTimeout(()=>{i.focus();i.select()},60)}
+const renameFrom=x=>x.kind==='farm'?farmRenameDlg(x.k):renameFieldDlg(x.k);
+{const L=$('list');
+  L.addEventListener('pointerdown',e=>{const x=listKey(e.target);if(!x)return;lpFired=false;lpStart=[e.clientX,e.clientY];clearTimeout(lpT);
+    lpT=setTimeout(()=>{lpFired=true;try{navigator.vibrate&&navigator.vibrate(25)}catch(_){}renameFrom(x)},550)});
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>L.addEventListener(t,()=>clearTimeout(lpT)));
+  L.addEventListener('pointermove',e=>{if(lpStart&&Math.hypot(e.clientX-lpStart[0],e.clientY-lpStart[1])>8)clearTimeout(lpT)});
+  L.addEventListener('scroll',()=>clearTimeout(lpT),true);
+  L.addEventListener('contextmenu',e=>{if(listKey(e.target))e.preventDefault()});
+  L.onclick=e=>{if(lpFired){lpFired=false;return}const x=listKey(e.target);
+    if(x&&e.pointerType!=='touch'){const now=Date.now(),key=x.kind+':'+x.k;
+      if(lastTap.k===key&&now-lastTap.t<450){lastTap={k:null,t:0};if(x.kind==='farm'){if(folded.has(x.k))folded.delete(x.k);else folded.add(x.k);saveFold();renderList()}renameFrom(x);return}
+      lastTap={k:key,t:now}}
+    listClick(e)}}
+$('q').oninput=renderList;$('flt').onchange=renderList;
+
+/* ---------- 詳細 ---------- */
+function renderDetail(){
+  const D=$('detail'),f=fields[sel];
+  if(!f){const all=Object.values(fields);const ta=all.reduce((s,f)=>s+stats(f).area,0),tl=all.reduce((s,f)=>s+f.lines.length,0);
+    D.innerHTML=`<h2 style="margin-top:0;font-size:20px">全体</h2><div class="stats"><div><b>${all.length}</b><span>圃場</span></div><div><b>${fmtA(ta)}</b><span>合計面積 a</span></div><div><b>${tl}</b><span>ライン</span></div></div>
+    <p class="mute">左の一覧か地図上の圃場をクリックすると、名前の変更やABラインの編集ができます。</p>
+    <p class="mute">データの保存先：この端末のブラウザ内（ほかの端末とは共有されません。端末を変えるときは「書き出し」→「JSONバックアップ」で移せます）</p>
+    <div class="row"><button id="bNew">空の圃場を作る</button><button id="bDir">フォルダを読込</button><button id="bDemo">デモデータを入れる</button></div>
+    <div class="row"><button class="pri" id="bOptAll">全圃場のABラインを最適化</button><button id="bAddAll">全圃場でラインのない辺に追加</button></div>`;
+    $('bOptAll').onclick=()=>optDlg(true,'fix');$('bAddAll').onclick=()=>optDlg(true,'add');
+    $('bNew').onclick=async()=>{const f={id:uid(),name:'新しい圃場',bname:'',farm:'',memo:'',rings:[],lines:[]};await put(f);sel=f.id;renderAll()};
+    $('bDir').onclick=()=>$('fDir').click();$('bDemo').onclick=async()=>{for(const f of DEMO)await put(clone(f));O=null;sel=null;renderAll();fitAll();toast('デモデータを入れました（デモ農場・デモ農場2）')};return}
+  const s=stats(f),c=center(fieldPts(f).length?fieldPts(f):[[0,0]]);
+  const miss=[...new Set([...gbkMissing(f.name),...gbkMissing(f.bname||'')])];
+  const others=Object.values(fields).filter(x=>x.id!==f.id).sort(sorter);
+  D.innerHTML=`<label for="dName" style="margin-top:0">圃場名</label><input id="dName" value="${esc(f.name)}">${miss.length?`<div class="warn">「${esc(miss.join(''))}」はNX510の文字コード（GBK）にない文字です。CHCNAV形式では「?」になります。</div>`:''}
+  <div class="g2"><div><label for="dFarm">農場・地区</label><input id="dFarm" value="${esc(f.farm)}" list="farms"></div><div><label for="dB">境界名</label><input id="dB" value="${esc(f.bname||'')}" placeholder="${esc(f.name)}" ${f.rings.length?'':'disabled'}></div></div>
+  <datalist id="farms">${[...new Set(Object.values(fields).map(x=>x.farm).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <label for="dMemo">メモ</label><textarea id="dMemo" rows="2">${esc(f.memo)}</textarea>
+  <div class="stats"><div><b>${f.rings.length?fmtA(s.area):'—'}</b><span>面積 a</span></div><div><b>${f.rings.length?fmtT(s.area):'—'}</b><span>反</span></div><div><b>${f.rings.length?Math.round(s.per):'—'}</b><span>周長 m</span></div></div>
+  <p class="mute" style="margin:0">境界 ${f.rings.length?s.n+'点':'なし'}${f.updated?'・更新 '+new Date(f.updated).toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'}):''}</p>
+  <h2>ガイダンスライン（${f.lines.length}本）</h2>
+  ${f.lines.map((l,i)=>{const n=lineInfo(l),m=gbkMissing(l.name);return `<div class="ln ${l.id===selLine?'on':''}" data-l="${esc(l.id)}">
+    <input data-k="name" value="${esc(l.name)}" aria-label="ライン名">${m.length?`<div class="warn">「${esc(m.join(''))}」はGBKにない文字です</div>`:''}
+    <div class="r"><span class="mute">${okP(l.p)?`${n.ab?'AB':'曲線'}・${n.len.toFixed(1)}m・方位 ${n.az.toFixed(1)}°`:'座標が経緯度ではないため地図に出しません（書き出しはそのまま）'}</span>
+    <button class="sm" data-k="rev" title="AとBを入れ替え">反転</button>
+    ${others.length?`<select data-k="mv" aria-label="別の圃場へ移動" style="width:auto;padding:4px 6px;font-size:14px"><option value="">移動…</option>${others.map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>`:''}
+    <button class="sm dan" data-k="del">削除</button></div>
+    ${n.ab&&okP(l.p)?`<div class="r rot"><span class="mute">角度（${l.id===selLine?pivot:'A'}基準）</span><button class="sm" data-k="r-1" title="反時計回りに1°">−1°</button><input data-k="az" value="${n.az.toFixed(1)}" inputmode="decimal" aria-label="方位角（度）" style="width:84px;text-align:center;padding:6px"><button class="sm" data-k="r1" title="時計回りに1°">＋1°</button></div>`:''}
+    ${n.ab?`<details><summary class="mute" style="cursor:pointer;margin-top:6px">座標</summary><div class="g2"><div><label>A 緯度</label><input data-k="c1" value="${l.p[1]}" inputmode="decimal"></div><div><label>A 経度</label><input data-k="c0" value="${l.p[0]}" inputmode="decimal"></div><div><label>B 緯度</label><input data-k="c3" value="${l.p[3]}" inputmode="decimal"></div><div><label>B 経度</label><input data-k="c2" value="${l.p[2]}" inputmode="decimal"></div></div></details>`:''}
+  </div>`}).join('')}
+  <div class="row"><button class="acc" id="dAddMap">地図でAB追加</button><button id="dAddCo">座標で追加</button></div>
+  <div class="row"><button id="dDraw">${f.rings.some(r=>okP(r.p))?'境界を描き直す':'地図で境界を描く'}</button></div>
+  ${f.rings.some(r=>okP(r.p))?`<div class="row"><button class="pri" id="dOpt">ABラインを最適化</button><button id="dAddE">ラインのない辺に追加</button></div>`:`<div class="row"><button class="pri" disabled title="境界がありません">ABラインを最適化</button><button disabled title="境界がありません">ラインのない辺に追加</button></div>`}
+  <h2>この圃場</h2>
+  <div class="row"><button id="dExp" class="pri">この圃場を書き出し</button><button class="dan" id="dDel">圃場を削除</button></div>`;
+  const upd=async fn=>{const g=clone(fields[sel]);fn(g);const pr=put(g);renderList();drawMap();await pr};
+  $('dName').onchange=e=>fieldRename(f.id,e.target.value.trim()||'名称未設定');
+  $('dFarm').onchange=e=>{const nv=e.target.value.trim(),ov=f.farm||'';const others=Object.values(fields).filter(x=>x.id!==f.id&&(x.farm||'')===ov);
+    if(nv===ov)return;if(!ov||!others.length){upd(g=>g.farm=nv);return}
+    openDlg('農場名の変更',`<p>「${esc(ov)}」には、この圃場のほかに${others.length}圃場あります。</p><p class="mute">まとめて変更すると、「${esc(ov)}」の圃場すべてが「${esc(nv||'農場未設定')}」になります。書き出すときのフォルダ名も変わります。</p>`,
+      [['この圃場だけ移動','',()=>{closeDlg();upd(g=>g.farm=nv)}],['農場名をまとめて変更','pri',()=>{closeDlg();farmRename(ov,nv)}]]);
+    $('dlg').addEventListener('close',()=>{if(fields[f.id]&&(fields[f.id].farm||'')===ov&&$('dFarm'))$('dFarm').value=ov},{once:true})};
+  $('dB').onchange=e=>upd(g=>g.bname=e.target.value.trim());
+  $('dMemo').onchange=e=>upd(g=>g.memo=e.target.value);
+  D.querySelectorAll('.ln').forEach(el=>{const id=el.dataset.l;const L=g=>g.lines.find(x=>x.id===id);
+    el.onclick=e=>{if(e.target.closest('input,select,button,summary'))return;if(selLine!==id)pivot='A';selLine=id;renderDetail();drawMap()};
+    el.querySelector('[data-k=name]').onchange=e=>upd(g=>L(g).name=e.target.value.trim()||'ABライン').then(renderDetail);
+    el.querySelector('[data-k=rev]').onclick=()=>upd(g=>{L(g).p=pairs(L(g).p).reverse().flat()}).then(renderDetail);
+    el.querySelector('[data-k=del]').onclick=()=>{selLine=null;upd(g=>g.lines=g.lines.filter(x=>x.id!==id)).then(renderDetail);toast('削除しました（元に戻す可）')};
+    const mv=el.querySelector('[data-k=mv]');if(mv)mv.onchange=async e=>{const t=e.target.value;if(!t)return;const l=clone(L(fields[sel]));const tg=clone(fields[t]);tg.lines.push(l);await put(tg);await upd(g=>g.lines=g.lines.filter(x=>x.id!==id));renderDetail();toast('「'+tg.name+'」へ移動しました')};
+    const rot=d=>{if(selLine!==id){selLine=id;pivot='A'}rotateLine(id,d);renderDetail()};
+    el.querySelectorAll('[data-k=r1],[data-k=r-1]').forEach(b=>b.onclick=()=>rot(b.dataset.k==='r1'?1:-1));
+    const azI=el.querySelector('[data-k=az]');if(azI)azI.onchange=e=>{const v=parseFloat(e.target.value);if(!isFinite(v)){toast('数値を入力してください');return}rot({to:((v%360)+360)%360})};
+    el.querySelectorAll('[data-k^=c]').forEach(inp=>inp.onchange=e=>{const v=parseFloat(e.target.value),k=+inp.dataset.k.slice(1);if(!isFinite(v)){toast('数値を入力してください');return}upd(g=>L(g).p[k]=v).then(renderDetail)});
+  });
+  $('dAddMap').onclick=startAdd;$('dDraw').onclick=startDraw;$('dAddCo').onclick=coordDlg;if($('dOpt')){$('dOpt').onclick=()=>optDlg(false,'fix');$('dAddE').onclick=()=>optDlg(false,'add')}
+  $('dExp').onclick=exportDlg;
+  $('dDel').onclick=()=>openDlg('圃場を削除',`<p>「${esc(f.name)}」と、そのライン${f.lines.length}本を削除します。直後なら「元に戻す」で戻せます。</p>`,[['キャンセル'],['削除する','pri',async()=>{await del(f.id);sel=null;closeDlg();renderAll();fitAll()}]]);
+}
+function rotateLine(id,d){const f=fields[sel];if(!f)return;const g=clone(f),l=g.lines.find(x=>x.id===id);if(!l||l.p.length!==4||!okP(l.p))return;
+  const pv=id===selLine?pivot:'A';
+  const {kx,ky}=local(l.p[1]);const dx=(l.p[2]-l.p[0])*kx,dy=(l.p[3]-l.p[1])*ky,len=Math.hypot(dx,dy);const a=(typeof d==='object'?d.to:Math.atan2(dx,dy)/D2R+d)*D2R;
+  if(pv==='B'){l.p[0]=l.p[2]-Math.sin(a)*len/kx;l.p[1]=l.p[3]-Math.cos(a)*len/ky}else{l.p[2]=l.p[0]+Math.sin(a)*len/kx;l.p[3]=l.p[1]+Math.cos(a)*len/ky}
+  selLine=id;pivot=pv;
+  const pr=put(g);drawMap();if(!$('detail').contains(document.activeElement))renderDetail();return pr}
+/* 名前の変更（関連する名前も） */
+async function farmRename(ov,nv){const list=Object.values(fields).filter(x=>(x.farm||'')===ov);for(const x of list){const g=clone(x);g.farm=nv;await put(g)}renderAll();toast(`${list.length}圃場の農場名を「${nv||'農場未設定'}」に変更しました`)}
+function farmRenameDlg(ov){const n=Object.values(fields).filter(x=>(x.farm||'')===ov).length;
+  openDlg('農場名の変更',`<label for="frn" style="margin-top:0">新しい農場名（${n}圃場が対象）</label><input id="frn" value="${esc(ov)}" list="farmsAll"><datalist id="farmsAll">${[...new Set(Object.values(fields).map(x=>x.farm).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><p class="mute">既にある農場名にすると、その農場にまとめられます。</p><div id="frw" class="warn"></div>`,
+    [['キャンセル'],['変更','pri',()=>{const nv=$('frn').value.trim();if(nv===ov){closeDlg();return}closeDlg();farmRename(ov,nv)}]]);
+  const chk=()=>{const m=gbkMissing($('frn').value);$('frw').textContent=m.length?`「${m.join('')}」はNX510の文字コード（GBK）にない文字です`:''};$('frn').oninput=chk;chk();$('frn').focus();$('frn').select()}
+function fieldRename(id,nv){const f=fields[id];if(!f)return;const ov=f.name;if(nv===ov)return;
+  const hit=s=>ov.length>=2&&String(s||'').includes(ov);
+  const relB=f.bname&&f.bname!==ov&&hit(f.bname),relL=f.lines.filter(l=>hit(l.name));
+  const apply=async withRel=>{const g=clone(fields[id]);if(!g.bname||g.bname===ov)g.bname=nv;else if(withRel&&relB)g.bname=g.bname.split(ov).join(nv);
+    if(withRel)g.lines.forEach(l=>{if(hit(l.name))l.name=l.name.split(ov).join(nv)});g.name=nv;await put(g);renderAll();
+    toast(withRel&&(relB||relL.length)?`境界名${relB?'':'（同名）'}とライン名${relL.length}本も変更しました`:'圃場名を変更しました')};
+  if(!relB&&!relL.length){apply(false);return}
+  openDlg('関連する名前も変更しますか？',`<p>「${esc(ov)}」→「${esc(nv)}」</p><p class="mute">「${esc(ov)}」を含む名前があります。</p><ul style="font-size:15px">${relB?`<li>境界名：${esc(f.bname)} → ${esc(f.bname.split(ov).join(nv))}</li>`:''}${relL.map(l=>`<li>ライン：${esc(l.name)} → ${esc(l.name.split(ov).join(nv))}</li>`).join('')}</ul>`,
+    [['圃場名だけ変更','',()=>{closeDlg();apply(false)}],['関連する名前も変更','pri',()=>{closeDlg();apply(true)}]]);
+  $('dlg').addEventListener('close',()=>{if(fields[id]&&fields[id].name===ov&&$('dName'))$('dName').value=ov},{once:true})}
+function nextName(f){let mx=0;Object.values(fields).forEach(x=>x.lines.forEach(l=>{const m=l.name.match(/(\d+)\s*$/);if(m)mx=Math.max(mx,+m[1])}));return 'ABライン_'+(mx+1)}
+async function addLine(p){const g=clone(fields[sel]);const l={id:uid(),name:nextName(g),p};g.lines.push(l);await put(g);selLine=l.id;renderAll()}
+function coordDlg(){const f=fields[sel];const c=center(fieldPts(f).length?fieldPts(f):[[139.6,36.28]]);
+  openDlg('座標でABラインを追加',`<div class="g2"><div><label for="ka1">A 緯度</label><input id="ka1" inputmode="decimal" value="${c[1].toFixed(8)}"></div><div><label for="ka0">A 経度</label><input id="ka0" inputmode="decimal" value="${c[0].toFixed(8)}"></div></div>
+  <label for="km">Bの決め方</label><select id="km"><option value="az">方位角と長さ（A+ライン）</option><option value="b">B点の座標</option></select>
+  <div class="g2" id="kaz"><div><label for="kd">方位角（北=0°、時計回り）</label><input id="kd" inputmode="decimal" value="0"></div><div><label for="kl">長さ m</label><input id="kl" inputmode="decimal" value="100"></div></div>
+  <div class="g2" id="kb" style="display:none"><div><label for="kb1">B 緯度</label><input id="kb1" inputmode="decimal"></div><div><label for="kb0">B 経度</label><input id="kb0" inputmode="decimal"></div></div>`,
+  [['キャンセル'],['追加','pri',async()=>{const a0=+$('ka0').value,a1=+$('ka1').value;let b0,b1;
+    if($('km').value==='az'){const {kx,ky}=local(a1),az=+$('kd').value*D2R,L=+$('kl').value||100;b0=a0+Math.sin(az)*L/kx;b1=a1+Math.cos(az)*L/ky}else{b0=+$('kb0').value;b1=+$('kb1').value}
+    if(![a0,a1,b0,b1].every(isFinite)||(a0===b0&&a1===b1)){toast('座標を確認してください');return}
+    closeDlg();await addLine([a0,a1,b0,b1]);fitSel()}]]);
+  $('km').onchange=e=>{$('kaz').style.display=e.target.value==='az'?'grid':'none';$('kb').style.display=e.target.value==='b'?'grid':'none'};
+}
+
+/* ---------- 地図 ---------- */
+const svg=$('map');let O=null,V={s:1,tx:0,ty:0};
+function origin(){if(O)return O;const pts=Object.values(fields).flatMap(fieldPts);if(!pts.length)return null;const c=center(pts);O={lon:c[0],lat:c[1],...local(c[1])};return O}
+const xy=p=>{const o=origin();return [(p[0]-o.lon)*o.kx,(p[1]-o.lat)*o.ky]};
+const sc=p=>{const q=xy(p);return [V.tx+q[0]*V.s,V.ty-q[1]*V.s]};
+const unsc=(X,Y)=>{const o=origin();const x=(X-V.tx)/V.s,y=(V.ty-Y)/V.s;return [x/o.kx+o.lon,y/o.ky+o.lat]};
+function fit(pts){if(!pts.length||!origin())return;const q=pts.map(xy);const xs=q.map(a=>a[0]),ys=q.map(a=>a[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);const W=svg.clientWidth,H=svg.clientHeight;
+  V.s=Math.min(W/Math.max(x1-x0,20),(H-60)/Math.max(y1-y0,20))*0.82;V.tx=W/2-(x0+x1)/2*V.s;V.ty=(H+40)/2+(y0+y1)/2*V.s;drawMap()}
+function fitSel(){const f=fields[sel];if(!f)return fitAll();const rp=f.rings.filter(r=>okP(r.p)).flatMap(r=>pairs(r.p));const pts=rp.length?rp:fieldPts(f);if(pts.length)fit(pts);else fitAll()}
+function fitAll(){const all=Object.values(fields);let pts=all.flatMap(f=>(f.rings||[]).filter(r=>okP(r.p)).flatMap(r=>pairs(r.p)));if(!pts.length)pts=all.flatMap(fieldPts);fit(pts)}
+/* 航空写真（同梱の地理院タイル） */
+let photo=true,tileIdx=null;const tileEls=new Map();
+try{photo=localStorage.getItem('chc-photo')!=='0'}catch(e){}
+/* タイルは 4×4 枚ずつ1枚の画像（tb/z_bx_by.webp）にまとめて同梱 */
+tileIdx=true; /* PWA版：国土地理院の地理院タイル（全国最新写真）を直接読み込む */
+function setPhotoBtn(){const b=$('bPhoto');b.setAttribute('aria-pressed',photo?'true':'false');b.className='sm'+(photo?' pri':'');b.style.display=tileIdx?'':'none'}
+function drawTiles(W,H){
+  const Lr=$('tiles');setPhotoBtn();const on=photo&&tileIdx&&origin();$('attr').style.display=on?'block':'none';
+  if(!on){Lr.style.display='none';return false}Lr.style.display='block';
+  const o=origin();let z=Math.round(Math.log2(156543.034*Math.cos(o.lat*D2R)*V.s));z=Math.max(5,Math.min(18,z));
+  const tl=unsc(0,0),br=unsc(W,H),want=new Set();
+  const tx=(lon,zz)=>Math.floor((lon+180)/360*2**zz),ty=(lat,zz)=>Math.floor((1-Math.log(Math.tan(lat*D2R)+1/Math.cos(lat*D2R))/Math.PI)/2*2**zz);
+  for(const zz of [z-1,z]){if(zz<5)continue;const x0=tx(tl[0],zz),x1=tx(br[0],zz),y0=ty(tl[1],zz),y1=ty(br[1],zz);if((x1-x0+1)*(y1-y0+1)>160)continue;
+    const n=2**zz;for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const k=zz+'/'+x+'/'+y;want.add(k);
+      let im=tileEls.get(k);if(!im){im=document.createElement('img');im.alt='';im.decoding='async';im.onerror=()=>{im.style.visibility='hidden'};im.src='https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/'+k+'.jpg';im.style.zIndex=zz;Lr.appendChild(im);tileEls.set(k,im)}
+      const lt=Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/D2R,lb=Math.atan(Math.sinh(Math.PI*(1-2*(y+1)/n)))/D2R;
+      const A=sc([x/n*360-180,lt]),B=sc([(x+1)/n*360-180,lb]);im.style.left=A[0]+'px';im.style.top=A[1]+'px';im.style.width=(B[0]-A[0]+0.6)+'px';im.style.height=(B[1]-A[1]+0.6)+'px'}}
+  for(const [k,im] of tileEls)if(!want.has(k)){im.remove();tileEls.delete(k)}
+  return true;
+}
+function drawMap(){
+  const W=svg.clientWidth,H=svg.clientHeight;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  if(!origin()){svg.innerHTML='';drawTiles(W,H);return}
+  const ph=drawTiles(W,H);const bC=ph?'#c8ff9e':'var(--green)',bS=ph?'#fff05a':'var(--green)';
+  let out='';
+  /* グリッド */
+  const tgt=90/V.s;const e=10**Math.floor(Math.log10(tgt));const step=[1,2,5,10].map(k=>k*e).find(k=>k>=tgt)||10*e;
+  const [lx,ly]=[(0-V.tx)/V.s,(V.ty-H)/V.s],[hx,hy]=[(W-V.tx)/V.s,V.ty/V.s];let gl='';
+  for(let x=Math.ceil(lx/step)*step;x<=hx;x+=step){const X=V.tx+x*V.s;gl+=`M${X.toFixed(1)} 0V${H}`}
+  for(let y=Math.ceil(ly/step)*step;y<=hy;y+=step){const Y=V.ty-y*V.s;gl+=`M0 ${Y.toFixed(1)}H${W}`}
+  if(!ph)out+=`<path d="${gl}" stroke="var(--line)" stroke-width="1"/>`;
+  const path=p=>pairs(p).map((q,i)=>{const s=sc(q);return (i?'L':'M')+s[0].toFixed(1)+' '+s[1].toFixed(1)}).join('');
+  if(fMode)out+=fudeSvg(W,H,path);
+  const list=Object.values(fields);const others=list.filter(f=>f.id!==sel),cur=fields[sel];
+  others.forEach(f=>{const d=f.rings.filter(r=>okP(r.p)).map(r=>path(r.p)+'Z').join('');if(d)out+=`<path d="${d}" fill="${bC}" fill-opacity="${ph?(cur?.04:.12):(cur?.08:.22)}" stroke="${bC}" stroke-width="${cur?1.2:1.8}" stroke-opacity="${cur?.6:1}" fill-rule="evenodd"/>`;
+    if(!cur)f.lines.filter(l=>okP(l.p)).forEach(l=>out+=`<path d="${path(l.p)}" stroke="var(--acc)" stroke-width="1.5" fill="none" opacity=".8"/>`)});
+  if(cur){const d=cur.rings.filter(r=>okP(r.p)).map(r=>path(r.p)+'Z').join('');if(d)out+=selBnd?`<path d="${d}" fill="#00c2e0" fill-opacity="${ph?.12:.2}" stroke="#00c2e0" stroke-width="4" fill-rule="evenodd"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 6"/>`:`<path d="${d}" fill="${bS}" fill-opacity="${ph?.1:.25}" stroke="${bS}" stroke-width="${ph?3:2.5}" fill-rule="evenodd"/>`;
+    cur.lines.filter(l=>okP(l.p)).forEach(l=>{const on=l.id===selLine,n=l.p.length/2;const A=sc([l.p[0],l.p[1]]),B=sc([l.p[2*n-2],l.p[2*n-1]]);
+      if(n===2){const dx=B[0]-A[0],dy=B[1]-A[1],k=Math.hypot(dx,dy)||1,E=4000;out+=`<line x1="${A[0]-dx/k*E}" y1="${A[1]-dy/k*E}" x2="${B[0]+dx/k*E}" y2="${B[1]+dy/k*E}" stroke="var(--acc)" stroke-width="1" stroke-dasharray="6 6" opacity="${on?.9:.45}"/>`}
+      out+=`<path d="${path(l.p)}" stroke="var(--acc)" stroke-width="${on?5:3}" fill="none" stroke-linecap="round"/>`;
+      if(on){const P=pivot==='B'?B:A;out+=`<circle cx="${P[0]}" cy="${P[1]}" r="17" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-dasharray="4 3"/>`}
+      [[A,'A'],[B,'B']].forEach(([P,t])=>out+=`<circle cx="${P[0]}" cy="${P[1]}" r="${on?11:9}" fill="${t==='A'?'var(--acc)':'var(--panel)'}" stroke="var(--acc)" stroke-width="2"/><text x="${P[0]}" y="${P[1]+4}" text-anchor="middle" font-size="11" font-weight="700" fill="${t==='A'?'#fff':'var(--acc)'}">${t}</text>`);
+      if(on||cur.lines.length<=8){const mx=(A[0]+B[0])/2,my=(A[1]+B[1])/2;out+=`<text x="${mx+8}" y="${my-8}" font-size="12" fill="var(--ink)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc(l.name)}</text>`}
+    })}
+  /* 圃場名 */
+  if(!cur||V.s<3){const boxes=[];list.slice().sort((a,b)=>(b.id===sel)-(a.id===sel)).forEach(f=>{if(!f.rings.length||!okP(f.rings[0].p))return;const q=pairs(f.rings[0].p).map(sc);
+    const xs=q.map(v=>v[0]),ys=q.map(v=>v[1]),bw=Math.max(...xs)-Math.min(...xs);if(f.id!==sel&&bw<22)return;
+    const c=sc(center(pairs(f.rings[0].p))),fs=f.id===sel?14:12,tw=[...f.name].length*fs*0.95+6,bx=[c[0]-tw/2,c[1]-fs,c[0]+tw/2,c[1]+4];
+    if(bx[2]<0||bx[0]>W||bx[3]<0||bx[1]>H)return;if(boxes.some(o=>bx[0]<o[2]&&bx[2]>o[0]&&bx[1]<o[3]&&bx[3]>o[1]))return;boxes.push(bx);
+    out+=`<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc(f.name)}</text>`})}
+  if(bMode){const P=bMode.pts.map(sc),Y='#ffd400';
+    if(P.length){let d='M'+P.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L');if(P.length>=3)out+=`<path d="${d}Z" fill="${Y}" fill-opacity=".18" stroke="none"/>`;out+=`<path d="${d}" fill="none" stroke="${Y}" stroke-width="3" stroke-linejoin="round"/>`;
+      if(bMode.m){const M=sc(bMode.m),L=P[P.length-1];out+=`<path d="M${L[0]} ${L[1]}L${M[0]} ${M[1]}${P.length>=2?'L'+P[0][0]+' '+P[0][1]:''}" fill="none" stroke="${Y}" stroke-width="2" stroke-dasharray="5 5"/>`}
+      const vr=P.length>40?4:P.length>15?5:6;P.forEach((q,i)=>out+=`<circle cx="${q[0]}" cy="${q[1]}" r="${i===0&&P.length>=3?10:(i===dragV?vr+3:vr)}" fill="${i===0?Y:'#fff'}" stroke="#7a6400" stroke-width="${vr>4?2:1.5}"/>`)}}
+  if(addMode&&addMode.a){const A=sc(addMode.a);out+=`<circle cx="${A[0]}" cy="${A[1]}" r="9" fill="var(--acc)"/><text x="${A[0]}" y="${A[1]+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">A</text>`;if(addMode.m){const M=sc(addMode.m);out+=`<line x1="${A[0]}" y1="${A[1]}" x2="${M[0]}" y2="${M[1]}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="4 4"/>`}}
+  /* 縮尺と方位 */
+  const bar=step*V.s;out+=`<g transform="translate(14 ${H-20})"><rect x="-6" y="-22" width="${bar+60}" height="32" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${bar}M0 -5V0M${bar} -5V0" stroke="var(--ink)" stroke-width="2"/><text x="${bar+6}" y="2" font-size="12" fill="var(--ink)">${step>=1000?step/1000+'km':step+'m'}</text></g>`;
+  out+=`<g transform="translate(${W-30} ${H-52})"><circle r="20" cy="2" fill="var(--panel)" opacity=".8"/><path d="M0 -16L7 6L0 1L-7 6Z" fill="var(--ink)"/><text y="20" text-anchor="middle" font-size="12" fill="var(--ink)">N</text></g>`;
+  svg.innerHTML=out;
+  $('attr2').style.display=fMode?'block':'none';placeHint();
+  if(selBnd&&(selBndFor!==sel||!cur||!cur.rings.some(r=>okP(r.p))||bMode||addMode||selLine))selBnd=false;
+  $('bndui').style.display=selBnd?'flex':'none';
+  const ru=$('rotui'),sl=cur&&!addMode&&cur.lines.find(l=>l.id===selLine&&l.p.length===4&&okP(l.p));
+  if(!sl){ru.style.display='none';return}
+  const A=sc([sl.p[0],sl.p[1]]),B=sc([sl.p[2],sl.p[3]]);let vx=B[0]-A[0],vy=B[1]-A[1];const k=Math.hypot(vx,vy)||1;vx/=k;vy/=k;
+  ru.style.display='flex';$('rAz').textContent=lineInfo(sl).az.toFixed(1)+'°';$('rPv').textContent=pivot+'基準';
+  const w=ru.offsetWidth,h=ru.offsetHeight;let px=-vy,py=vx;if(py>0){px=-px;py=-py}
+  const off=26+(Math.abs(px)*w+Math.abs(py)*h)/2;let x=(A[0]+B[0])/2+px*off-w/2,y=(A[1]+B[1])/2+py*off-h/2;x=Math.max(6,Math.min(W-w-6,x));y=Math.max(52,Math.min(H-h-44,y));
+  ru.style.left=x+'px';ru.style.top=y+'px';
+}
+new ResizeObserver(()=>drawMap()).observe(svg);
+/* パン・ズーム・クリック */
+const ptr=new Map();let down=null,pinch=null;
+let dragV=null;
+const hitV=(X,Y)=>{if(!bMode)return -1;let bi=-1,bd=11;bMode.pts.forEach((q,i)=>{const P=sc(q),d=Math.hypot(X-P[0],Y-P[1]);if(d<bd){bd=d;bi=i}});return bi};
+svg.addEventListener('pointerdown',e=>{if(bMode&&!ptr.size&&e.isPrimary){const i=hitV(e.offsetX,e.offsetY);if(i>=0&&!(i===0&&bMode.pts.length>=3)){dragV=i;bMode.dragMoved=false;svg.setPointerCapture(e.pointerId);return}}
+  svg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);
+  if(ptr.size===1)down={x:e.offsetX,y:e.offsetY,tx:V.tx,ty:V.ty,moved:false};
+  if(ptr.size===2){const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:V.s,tx:V.tx,ty:V.ty,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2};down=null}});
+svg.addEventListener('pointermove',e=>{if(dragV!=null){bMode.pts[dragV]=unsc(e.offsetX,e.offsetY);bMode.dragMoved=true;bMode.m=null;drawMap();return}
+  if(addMode&&addMode.a){addMode.m=unsc(e.offsetX,e.offsetY);if(!down)drawMap()}
+  if(bMode&&bMode.pts.length){bMode.m=unsc(e.offsetX,e.offsetY);if(!down)drawMap()}
+  if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,[e.offsetX,e.offsetY]);
+  if(pinch&&ptr.size===2){const [a,b]=[...ptr.values()];const k=Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d;V.s=pinch.s*k;V.tx=pinch.cx-(pinch.cx-pinch.tx)*k;V.ty=pinch.cy-(pinch.cy-pinch.ty)*k;drawMap();return}
+  if(down){const dx=e.offsetX-down.x,dy=e.offsetY-down.y;if(Math.hypot(dx,dy)>5)down.moved=true;if(down.moved){V.tx=down.tx+dx;V.ty=down.ty+dy;drawMap()}}});
+svg.addEventListener('pointerup',e=>{if(dragV!=null){dragV=null;drawMap();return}ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(down&&!down.moved)clickMap(e.offsetX,e.offsetY);down=null});
+svg.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId);down=null;pinch=null});
+svg.addEventListener('wheel',e=>{e.preventDefault();const k=Math.exp(-e.deltaY*0.0015);V.s*=k;V.tx=e.offsetX-(e.offsetX-V.tx)*k;V.ty=e.offsetY-(e.offsetY-V.ty)*k;drawMap()},{passive:false});
+function segDist(P,A,B){const dx=B[0]-A[0],dy=B[1]-A[1];const t=Math.max(0,Math.min(1,((P[0]-A[0])*dx+(P[1]-A[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(P[0]-A[0]-t*dx,P[1]-A[1]-t*dy)}
+async function clickMap(X,Y){
+  const ll=unsc(X,Y);
+  if(fMode){fudeClick(ll);return}
+  if(bMode){const P=bMode.pts;if(P.length>=3){const f0=sc(P[0]);if(Math.hypot(X-f0[0],Y-f0[1])<14){finishDraw();return}}
+    const l=P[P.length-1];if(l){const L=sc(l);if(Math.hypot(X-L[0],Y-L[1])<4)return}P.push(ll);updDraw();drawMap();return}
+  if(addMode){if(!addMode.a){addMode.a=ll;$('hint').textContent=addMsg();drawMap()}else{const a=addMode.a;stopAdd();await addLine([a[0],a[1],ll[0],ll[1]]);toast('ABラインを追加しました')}return}
+  const cur=fields[sel];
+  const pickPv=l=>{const q=pairs(l.p).map(sc),a=q[0],b=q[q.length-1];return Math.hypot(X-a[0],Y-a[1])<=Math.hypot(X-b[0],Y-b[1])?'A':'B'};
+  if(cur){let best=null,bd=14;cur.lines.filter(l=>okP(l.p)).forEach(l=>{const q=pairs(l.p).map(sc);for(let i=0;i<q.length-1;i++){const d=segDist([X,Y],q[i],q[i+1]);if(d<bd){bd=d;best=l.id}}
+    [q[0],q[q.length-1]].forEach(P=>{const d=Math.hypot(X-P[0],Y-P[1]);if(d<bd){bd=d;best=l.id}})});if(best){pivot=pickPv(cur.lines.find(l=>l.id===best));selLine=best;renderDetail();drawMap();return}}
+  if(!cur){let best=null,bd=10;Object.values(fields).forEach(f=>f.lines.filter(l=>okP(l.p)).forEach(l=>{const q=pairs(l.p).map(sc);for(let i=0;i<q.length-1;i++){const d=segDist([X,Y],q[i],q[i+1]);if(d<bd){bd=d;best=[f.id,l.id]}}}));
+    if(best){sel=best[0];selLine=best[1];pivot=pickPv(fields[sel].lines.find(l=>l.id===selLine));renderAll();return}}
+  /* ライン以外をタップ：何もない場所なら選択を1段階ずつ解除（ライン→境界→圃場） */
+  const inCur=!!cur&&cur.rings.some(r=>okP(r.p)&&pip(ll,r.p));
+  const other=inCur?null:Object.values(fields).find(f=>f.id!==sel&&f.rings.some(r=>okP(r.p)&&pip(ll,r.p)));
+  if(selLine&&!other){selLine=null;renderDetail();drawMap();return}
+  if(inCur){if(!selBnd){selBnd=true;selBndFor=sel;nOff=[0,0];updOff();drawMap();toast('矢印キーで境界を動かせます（Shiftで10倍）')}return}
+  if(other){selBnd=false;sel=other.id;selLine=null;renderAll();return}
+  if(selBnd){selBnd=false;drawMap();return}
+  if(sel){sel=null;selLine=null;renderAll()}
+}
+const addMsg=()=>addMode&&addMode.a?'B点をクリック（Escで中止）':'A点をクリック（Escで中止）';
+/* 境界の微調整（矢印キー／ボタン） */
+let nOff=[0,0],nLast=0,nTimer=null;
+function updOff(){const f=v=>(v>=0?'':'−')+Math.abs(v).toFixed(2)+'m';$('nOff').textContent=`東${f(nOff[0])}・北${f(nOff[1])}`}
+function nudge(dx,dy){const f=fields[sel];if(!f||!selBnd)return;const now=Date.now();if(now-nLast>1500)pushUndo(f.id);nLast=now;
+  const lat0=center(fieldPts(f))[1],{kx,ky}=local(lat0),dl=dx/kx,dt=dy/ky,mv=p=>{const q=p.slice();for(let i=0;i<q.length;i+=2){q[i]+=dl;q[i+1]+=dt}return q};
+  const g=clone(f);g.rings=g.rings.map(r=>okP(r.p)?{p:mv(r.p)}:r);if($('nLines').checked)g.lines=g.lines.map(l=>okP(l.p)?{...l,p:mv(l.p)}:l);
+  g.updated=Date.now();fields[g.id]=g;nOff=[nOff[0]+dx,nOff[1]+dy];updOff();drawMap();
+  clearTimeout(nTimer);nTimer=setTimeout(()=>{put(fields[g.id],true);renderList();if(!$('detail').contains(document.activeElement))renderDetail()},450)}
+const stepV=()=>+$('nStep').value||0.1;
+[['nW',-1,0],['nE',1,0],['nN',0,1],['nS',0,-1]].forEach(([id,x,y])=>$(id).onclick=e=>{const k=e.shiftKey?10:1;nudge(x*stepV()*k,y*stepV()*k)});
+$('nX').onclick=()=>{selBnd=false;drawMap()};
+async function delBoundary(){const f=fields[sel];if(!f||!selBnd)return;clearTimeout(nTimer);nLast=0;const g=clone(fields[f.id]);g.rings=[];selBnd=false;
+  pushUndo(f.id);const pr=put(g,true);drawMap();renderList();renderDetail();toast('「'+f.name+'」の境界を削除しました（ABラインは残ります・元に戻す可）');await pr}
+$('nDel').onclick=delBoundary;$('nStep').onchange=e=>e.target.blur();
+['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('bndui').addEventListener(t,e=>e.stopPropagation()));
+
+/* ---------- 筆ポリゴンから境界を作る ---------- */
+/* 同梱：佐野市の筆ポリゴン（fude/*.json、0.02度四方ごと）。ほかの地域は読み込んだものをこの端末（IndexedDB）に保存 */
+const FC=0.02;let fudeIdx=null,fMode=null;const fudeCells=new Map(),fudeLoading=new Map();let fudeUserKeys=new Set();
+fetch('fude/index.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.cells)fudeIdx=new Set(j.cells)}).catch(()=>{});
+const idb=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{try{const q=indexedDB.open('chc-fude',1);q.onupgradeneeded=()=>q.result.createObjectStore('cells');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}}));
+  const tx=(m,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('cells',m),st=t.objectStore('cells'),r=fn(st);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)}));
+  return {get:k=>tx('readonly',s=>s.get(k)),put:(k,v)=>tx('readwrite',s=>s.put(v,k)),keys:()=>tx('readonly',s=>s.getAllKeys())}})();
+idb.keys().then(k=>{fudeUserKeys=new Set(k||[])}).catch(()=>{});
+function decodeCell(o){const ox=o.o[0]*FC,oy=o.o[1]*FC,key=o.o[0]+'_'+o.o[1];return o.f.map((e,i)=>{const d=e[1],p=[];let x=0,y=0,x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(let j=0;j<d.length;j+=2){x+=d[j];y+=d[j+1];const X=ox+x*1e-7,Y=oy+y*1e-7;p.push(X,Y);if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}
+  return {id:key+':'+i,t:e[0],p,bb:[x0,y0,x1,y1]}})}
+function loadCell(k){if(fudeCells.has(k))return Promise.resolve(fudeCells.get(k));if(fudeLoading.has(k))return fudeLoading.get(k);
+  const pr=(fudeIdx&&fudeIdx.has(k)?fetch('fude/'+k+'.json').then(r=>r.ok?r.json():null):fudeUserKeys.has(k)?idb.get(k):Promise.resolve(null))
+    .then(o=>{const v=o&&o.f?decodeCell(o):[];fudeCells.set(k,v);fudeLoading.delete(k);return v}).catch(()=>{fudeLoading.delete(k);fudeCells.set(k,[]);return []});
+  fudeLoading.set(k,pr);return pr}
+function fudeView(W,H){const a=unsc(0,0),b=unsc(W,H);const x0=Math.floor(Math.min(a[0],b[0])/FC),x1=Math.floor(Math.max(a[0],b[0])/FC),y0=Math.floor(Math.min(a[1],b[1])/FC),y1=Math.floor(Math.max(a[1],b[1])/FC);
+  const ks=[];if((x1-x0+1)*(y1-y0+1)>16)return {ks:null,bb:[a[0],b[1],b[0],a[1]]};for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)ks.push(x+'_'+y);return {ks,bb:[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]}}
+let fudeHintShown=0;
+function fudeSvg(W,H,path){if(!origin())return '';const v=fudeView(W,H);
+  if(!v.ks||V.s<0.25){if(Date.now()-fudeHintShown>4000){fudeHintShown=Date.now();toast('地図を拡大すると筆ポリゴンが表示されます')}return ''}
+  let need=false,o1='',o2='';const [bx0,by0,bx1,by1]=v.bb;
+  for(const k of v.ks){const c=fudeCells.get(k);if(!c){need=true;loadCell(k).then(()=>{if(fMode)drawMap()});continue}
+    for(const e of c){if(e.bb[2]<bx0||e.bb[0]>bx1||e.bb[3]<by0||e.bb[1]>by1)continue;const d=path(e.p)+'Z';
+      if(fMode.sel.has(e.id))o2+=`<path d="${d}" fill="#3d8bff" fill-opacity=".38" stroke="#2f6fd6" stroke-width="2.5"/>`;
+      else o1+=`<path d="${d}" fill="#fff" fill-opacity=".04" stroke="${e.t===1?'#ffffff':'#ffd27a'}" stroke-opacity=".9" stroke-width="1.2"/>`}}
+  return o1+o2}
+function fudeArea(){let a=0;fMode.sel.forEach(e=>{a+=Math.abs(areaM2(e.p.concat(e.p.slice(0,2)),e.p[1]))});return a}
+function updFude(){if(!fMode){$('fudeui').style.display='none';return}$('fudeui').style.display='flex';const n=fMode.sel.size;$('fuN').textContent=n+'筆';$('fuA').textContent=n?fmtA(fudeArea())+'a':'';$('fuOk').disabled=!n;$('fuClr').disabled=!n;
+  $('hint').textContent=n?'続けて筆をタップで追加・解除。「境界にする」で外周を境界にします':'境界にしたい筆をタップ（複数選べます）';$('hint').style.display='block'}
+function startFude(){if(bMode)stopDraw();if(addMode)stopAdd();selLine=null;selBnd=false;fMode={sel:new Map()};svg.classList.add('add');updFude();drawMap();
+  if(!fudeIdx&&!fudeUserKeys.size)toast('この地域の筆ポリゴンがありません。「他地域の筆」から読み込めます')}
+function stopFude(){fMode=null;svg.classList.remove('add');$('hint').style.display='none';updFude();drawMap()}
+function fudeClick(ll){const W=svg.clientWidth,H=svg.clientHeight,v=fudeView(W,H);if(!v.ks)return;let hit=null;
+  for(const k of v.ks){const c=fudeCells.get(k)||[];for(const e of c){if(ll[0]<e.bb[0]||ll[0]>e.bb[2]||ll[1]<e.bb[1]||ll[1]>e.bb[3])continue;if(pip(ll,e.p.concat(e.p.slice(0,2)))){hit=e;break}}if(hit)break}
+  if(!hit){toast('ここには筆ポリゴンがありません');return}if(fMode.sel.has(hit.id))fMode.sel.delete(hit.id);else fMode.sel.set(hit.id,hit);updFude();drawMap()}
+function fudeFinish(){if(!fMode||!fMode.sel.size)return;if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
+  let geo;try{const polys=[...fMode.sel.values()].map(e=>{const c=pairs(e.p);c.push(c[0].slice());return turf.buffer(turf.polygon([c]),0.6,{units:'meters'})});
+    let u=polys.length>1?turf.union(turf.featureCollection(polys)):polys[0];u=turf.buffer(u,-0.6,{units:'meters'});u=turf.simplify(u,{tolerance:0.000002,highQuality:true});geo=u.geometry}
+  catch(e){toast('外周を計算できませんでした：'+(e.message||e));return}
+  const parts=geo.type==='MultiPolygon'?geo.coordinates.map(c=>c[0]):[geo.coordinates[0]];
+  const flat=r=>r.flat();const ringA=r=>Math.abs(areaM2(flat(r),r[0][1]));parts.sort((a,b)=>ringA(b)-ringA(a));
+  const go=r=>{const p=closeCW(flat(r));stopFude();useRing(p)};
+  if(parts.length===1){go(parts[0]);return}
+  openDlg('選んだ筆が離れています',`<p>選んだ筆は${parts.length}つのかたまりに分かれていて、1つの境界にまとまりません。</p><p class="mute">いちばん大きいかたまり：${fmtA(ringA(parts[0]))}a</p>`,
+    [['選び直す'],['いちばん大きい部分を境界にする','pri',()=>{closeDlg();go(parts[0])}]])}
+async function fudeImport(file){const W=svg.clientWidth,H=svg.clientHeight;const a=unsc(0,0),b=unsc(W,H);
+  const m=0.03,x0=Math.floor((Math.min(a[0],b[0])-m)/FC),x1=Math.floor((Math.max(a[0],b[0])+m)/FC),y0=Math.floor((Math.min(a[1],b[1])-m)/FC),y1=Math.floor((Math.max(a[1],b[1])+m)/FC);
+  if((x1-x0+1)*(y1-y0+1)>100){toast('地図をもう少し拡大してから読み込んでください（周り約3kmを取り出します）');return}
+  openDlg('筆ポリゴンの読み込み',`<p>「${esc(file.name)}」から、今の地図の周り（約3km）の筆を取り出しています…</p><p class="mute" id="fiP">0件を確認</p>`,[['閉じる']]);
+  const cells=new Map();let seen=0,kept=0;
+  const add=(geom,props)=>{if(!geom)return;const polys=geom.type==='MultiPolygon'?geom.coordinates:geom.type==='Polygon'?[geom.coordinates]:[];
+    for(const pg of polys){const r=pg[0];if(!r||r.length<4)continue;let sx=0,sy=0;for(const c of r){sx+=c[0];sy+=c[1]}const cx=sx/r.length,cy=sy/r.length,ix=Math.floor(cx/FC),iy=Math.floor(cy/FC);
+      if(ix<x0||ix>x1||iy<y0||iy>y1)continue;const k=ix+'_'+iy;if(fudeIdx&&fudeIdx.has(k))continue;const ox=ix*FC,oy=iy*FC,d=[];let px=0,py=0;
+      for(let j=0;j<r.length-1;j++){const X=Math.round((r[j][0]-ox)*1e7),Y=Math.round((r[j][1]-oy)*1e7);d.push(X-px,Y-py);px=X;py=Y}
+      if(!cells.has(k))cells.set(k,{o:[ix,iy],f:[]});cells.get(k).f.push([props&&+props.land_type===200?2:1,d]);kept++}};
+  try{if(/\.fgb$/i.test(file.name)){if(!window.flatgeobuf){throw new Error('FlatGeobuf読み込み部品がありません')}
+      for await(const f of flatgeobuf.deserialize(file.stream())){add(f.geometry,f.properties);if(++seen%5000===0&&$('fiP'))$('fiP').textContent=seen.toLocaleString()+'件を確認・'+kept+'筆を取り出し'}}
+    else{const j=JSON.parse(await file.text());(j.features||[]).forEach(f=>{add(f.geometry,f.properties);seen++})}
+    for(const [k,v] of cells){await idb.put(k,v);fudeUserKeys.add(k);fudeCells.delete(k)}
+    closeDlg();toast(kept?`${kept.toLocaleString()}筆を読み込みました（この端末に保存）`:'この範囲の筆は見つかりませんでした');drawMap()}
+  catch(e){closeDlg();toast('読み込めませんでした：'+(e.message||e))}}
+$('bFude').onclick=()=>fMode?stopFude():startFude();
+$('fuX').onclick=stopFude;$('fuClr').onclick=()=>{if(fMode){fMode.sel.clear();updFude();drawMap()}};$('fuOk').onclick=fudeFinish;
+$('fuImp').onclick=()=>$('fuFile').click();$('fuFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)fudeImport(f)};
+['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('fudeui').addEventListener(t,e=>e.stopPropagation()));
+
+/* 境界の作図 */
+let bMode=null;
+const drawMsg=()=>!bMode?'':bMode.pts.length<3?`地図をタップして境界の角を置いてください（あと${3-bMode.pts.length}点以上）`:'最初の点か「完了」で閉じる・点はドラッグで移動';
+function updDraw(){if(!bMode){$('drawui').style.display='none';return}$('drawui').style.display='flex';$('dwN').textContent=bMode.pts.length+'点';$('dwOk').disabled=bMode.pts.length<3;$('dwBack').disabled=!bMode.pts.length;$('hint').textContent=drawMsg();$('hint').style.display='block'}
+function startDraw(){if(addMode)stopAdd();if(fMode)stopFude();selLine=null;bMode={pts:[],m:null};svg.classList.add('add');updDraw();drawMap()}
+function stopDraw(){bMode=null;svg.classList.remove('add');$('hint').style.display='none';updDraw();drawMap()}
+/* 描いた境界の中にあるABラインをその圃場へ紐付け */
+function linkLinesDlg(tid,ring){
+  const t=fields[tid];if(!t)return;const lat0=ring[1],{kx,ky}=local(lat0),c0=[ring[0],ring[1]];
+  const M=q=>[(q[0]-c0[0])*kx,(q[1]-c0[1])*ky];const R=pairs(ring).map(M);
+  const dEdge=p=>{let m=Infinity;for(let i=0;i<R.length-1;i++){const a=R[i],b=R[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2));m=Math.min(m,Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy))}return m};
+  const near=ll=>pip(ll,ring)||dEdge(M(ll))<=5;
+  const cands=[];Object.values(fields).forEach(f=>{if(f.id===tid)return;f.lines.forEach(l=>{if(!okP(l.p))return;const n=l.p.length/2,mid=[(l.p[0]+l.p[2*n-2])/2,(l.p[1]+l.p[2*n-1])/2];if(near(mid))cands.push({f,l})})});
+  if(!cands.length)return;
+  openDlg('境界の中にABラインがあります',`<p>作った境界の中（境界から5m以内を含む）に、ほかの圃場のABラインが${cands.length}本あります。「${esc(t.name)}」に紐付けますか？</p>
+    ${cands.map((c,i)=>`<div class="chk"><input type="checkbox" id="lk${i}" checked><label for="lk${i}" style="margin:0;color:inherit;font-size:14px"><b>${esc(c.l.name)}</b> <span class="mute">今：${esc(c.f.farm?c.f.farm+' / ':'')}${esc(c.f.name)}・${lineInfo(c.l).len.toFixed(1)}m</span></label></div>`).join('')}
+    <label class="chk" style="color:inherit;border:0;margin-top:8px"><input type="checkbox" id="lkDel" checked>ラインを移して空になった「境界なしの圃場」は削除する</label>`,
+    [['紐付けない'],['紐付ける','pri',async()=>{const pick=cands.filter((c,i)=>$('lk'+i).checked);if(!pick.length){closeDlg();return}const delEmpty=$('lkDel').checked;closeDlg();
+      const g=clone(fields[tid]);pick.forEach(c=>g.lines.push(clone(c.l)));await put(g);
+      const bySrc={};pick.forEach(c=>(bySrc[c.f.id]=bySrc[c.f.id]||new Set()).add(c.l.id));let nd=0;
+      for(const [sid,ids] of Object.entries(bySrc)){const sf=fields[sid];if(!sf)continue;const h=clone(sf);h.lines=h.lines.filter(l=>!ids.has(l.id));
+        if(delEmpty&&!h.lines.length&&!h.rings.some(r=>okP(r.p))){await del(sid);nd++}else await put(h)}
+      renderAll();toast(`ABライン${pick.length}本を紐付けました${nd?`（空になった${nd}圃場を削除）`:''}`)}]]);
+}
+function finishDraw(){if(!bMode||bMode.pts.length<3)return;const p=closeCW(bMode.pts.flat());stopDraw();useRing(p)}
+function useRing(p){
+  const lat0=p[1],a=Math.abs(areaM2(p,lat0));const cur=fields[sel];
+  const newDlg=()=>{openDlg('新しい圃場',`<p class="mute">作った境界：${fmtA(a)}a（${fmtT(a)}反）</p><label for="nfN" style="margin-top:0">圃場名</label><input id="nfN" placeholder="例：デモ圃場E"><label for="nfF">農場・地区</label><input id="nfF" list="farmsN" value="${esc(cur?.farm||'')}"><datalist id="farmsN">${[...new Set(Object.values(fields).map(x=>x.farm).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><div id="nfW" class="warn"></div>`,
+    [['やめる'],['圃場を作る','pri',async()=>{const nm=$('nfN').value.trim()||'新しい圃場';const f={id:uid(),name:nm,bname:nm,farm:$('nfF').value.trim(),memo:'',rings:[{p}],lines:[]};closeDlg();await put(f);sel=f.id;selLine=null;renderAll();fitSel();toast('境界を作りました');linkLinesDlg(f.id,p)}]]);
+    const ck=()=>{const m=gbkMissing($('nfN').value+$('nfF').value);$('nfW').textContent=m.length?`「${m.join('')}」はNX510の文字コード（GBK）にない文字です`:''};$('nfN').oninput=ck;$('nfF').oninput=ck;$('nfN').focus()};
+  if(!cur){newDlg();return}
+  const has=cur.rings.some(r=>okP(r.p));
+  openDlg('作った境界をどうしますか？',`<p class="mute">作った境界：${fmtA(a)}a（${fmtT(a)}反）</p><p>選択中の圃場「${esc(cur.name)}」${has?'の境界を置き換えるか、':'の境界にするか、'}新しい圃場として追加できます。</p>`,
+    [['新しい圃場にする','',()=>{closeDlg();sel=null;newDlg();sel=cur.id}],[has?'この圃場の境界を置き換え':'この圃場の境界にする','pri',async()=>{closeDlg();const g=clone(fields[cur.id]);g.rings=[{p}];if(!g.bname)g.bname=g.name;await put(g);renderAll();toast('境界を'+(has?'置き換えました':'設定しました')+'（元に戻す可）');linkLinesDlg(cur.id,p)}]]);
+}
+$('dwBack').onclick=()=>{if(bMode){bMode.pts.pop();updDraw();drawMap()}};$('dwOk').onclick=finishDraw;$('dwX').onclick=stopDraw;
+['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('drawui').addEventListener(t,e=>e.stopPropagation()));
+$('bDraw').onclick=()=>bMode?stopDraw():startDraw();
+function startAdd(){if(bMode)stopDraw();if(fMode)stopFude();if(!fields[sel]){toast('先に圃場を選んでください');return}addMode={a:null};svg.classList.add('add');$('hint').textContent=addMsg();$('hint').style.display='block'}
+function stopAdd(){addMode=null;svg.classList.remove('add');$('hint').style.display='none';drawMap()}
+['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('rotui').addEventListener(t,e=>e.stopPropagation()));
+$('rM').onclick=()=>rotateLine(selLine,-1);$('rP').onclick=()=>rotateLine(selLine,1);
+$('rX').onclick=()=>{selLine=null;drawMap();renderDetail()};
+async function delSelLine(){const f=fields[sel];if(!f||!selLine)return;const l=f.lines.find(x=>x.id===selLine);if(!l)return;const g=clone(f);g.lines=g.lines.filter(x=>x.id!==selLine);selLine=null;const pr=put(g);drawMap();renderList();renderDetail();toast('「'+l.name+'」を削除しました（元に戻す可）');await pr}
+$('rD').onclick=delSelLine;
+$('bPhoto').onclick=()=>{photo=!photo;try{localStorage.setItem('chc-photo',photo?'1':'0')}catch(e){}drawMap()};
+$('bAdd').onclick=()=>addMode?stopAdd():startAdd();$('bAll').onclick=()=>{sel=null;selLine=null;renderAll();fitAll()};$('bFit').onclick=fitSel;
+
+function renderAll(){renderList();renderDetail();drawMap()}
+function placeHint(){const pan=['fudeui','drawui'].map(i=>$(i)).find(e=>e&&e.style.display&&e.style.display!=='none');$('hint').style.bottom=pan?(pan.offsetHeight+68)+'px':'16px'}
+
+/* スマホ：一覧と地図の境目をドラッグして大きさを変える */
+{const sp=$('split'),side=$('side'),mw=$('mapw'),root=document.documentElement;let st=null,lastTap=0;
+  const setH=(L,M)=>{root.style.setProperty('--listH',L+'px');root.style.setProperty('--mapH',M+'px')};
+  const save=()=>{try{localStorage.setItem('chc-split',JSON.stringify({L:side.offsetHeight,M:mw.offsetHeight,vh:innerHeight}))}catch(e){}};
+  try{const v=JSON.parse(localStorage.getItem('chc-split')||'null');if(v&&v.vh){const k=innerHeight/v.vh;setH(Math.round(v.L*k),Math.round(v.M*k))}}catch(e){}
+  const reset=()=>{root.style.removeProperty('--listH');root.style.removeProperty('--mapH');try{localStorage.removeItem('chc-split')}catch(e){}};
+  sp.addEventListener('pointerdown',e=>{const now=Date.now();if(now-lastTap<350){reset();lastTap=0;return}lastTap=now;
+    sp.setPointerCapture(e.pointerId);st={y:e.clientY,L:side.offsetHeight,M:mw.offsetHeight};sp.classList.add('on');e.preventDefault()});
+  sp.addEventListener('pointermove',e=>{if(!st)return;const tot=st.L+st.M;const L=Math.max(60,Math.min(tot-140,st.L+e.clientY-st.y));setH(L,tot-L)});
+  const end=()=>{if(!st)return;st=null;sp.classList.remove('on');save()};
+  sp.addEventListener('pointerup',end);sp.addEventListener('pointercancel',end);
+  sp.addEventListener('keydown',e=>{if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();const L0=side.offsetHeight,M0=mw.offsetHeight,d=e.key==='ArrowUp'?-30:30,L=Math.max(60,Math.min(L0+M0-140,L0+d));setH(L,L0+M0-L);save()});
+}
+
+/* ---------- 読込UI ---------- */
+$('bImp').onclick=()=>openDlg('ファイル読込',`<p>CHCNAVで書き出したものを、そのまま読み込めます。</p><ul class="mute"><li>フォルダごと（境界とNavLineが圃場フォルダに入っている形）</li><li>zipファイル</li><li>shp・shx・dbf・prj・cpg のファイル一式</li><li>このツールのJSONバックアップ</li></ul><p class="mute">画面にドラッグ＆ドロップしても読み込めます。</p>`,[['キャンセル'],['フォルダを選ぶ','',()=>{closeDlg();$('fDir').click()}],['ファイルを選ぶ',dsk?.fs?'':'pri',()=>{closeDlg();$('fFiles').click()}],...(dsk?.fs?[['USBから直接読込','pri',()=>{closeDlg();diskDlg('import')}]]:[])]);
+$('bExp').onclick=exportDlg;$('bUndo').onclick=doUndo;$('bDup').onclick=()=>dupDlg(false);$('bOpt').onclick=()=>optDlg(true,'fix');$('bAddL').onclick=()=>optDlg(true,'add');
+$('fFiles').onchange=e=>{importFiles([...e.target.files]);e.target.value=''};
+$('fDir').onchange=e=>{importFiles([...e.target.files]);e.target.value=''};
+let dragN=0;
+addEventListener('dragenter',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){dragN++;$('dropov').style.display='grid'}});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('dropov').style.display='none'}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',async e=>{e.preventDefault();dragN=0;$('dropov').style.display='none';
+  const items=[...(e.dataTransfer.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  if(!items.length){importFiles([...e.dataTransfer.files]);return}
+  const out=[];const walk=async(en,pre)=>{if(en.isFile){const f=await new Promise((r,j)=>en.file(r,j));f._path=pre+f.name;out.push(f)}else if(en.isDirectory){const rd=en.createReader();let batch;do{batch=await new Promise((r,j)=>rd.readEntries(r,j));for(const c of batch)await walk(c,pre+en.name+'/')}while(batch.length)}};
+  for(const en of items)await walk(en,'');importFiles(out)});
+addEventListener('keydown',e=>{if(fMode&&!e.target.closest('input,textarea,select')&&!$('dlg').open){if(e.key==='Escape'){stopFude();return}if(e.key==='Enter'){e.preventDefault();fudeFinish();return}}
+  if(selBnd&&!e.target.closest('input[type=text],input:not([type]),textarea,select')&&!$('dlg').open){const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if(m){e.preventDefault();const k=(e.shiftKey?10:1)*(e.altKey?0.1:1);nudge(m[0]*stepV()*k,m[1]*stepV()*k);return}
+    if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delBoundary();return}if(e.key==='Escape'){selBnd=false;drawMap();return}}
+  if(bMode&&!e.target.closest('input,textarea,select')&&!$('dlg').open){if(e.key==='Escape'){stopDraw();return}if(e.key==='Enter'){e.preventDefault();finishDraw();return}if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();bMode.pts.pop();updDraw();drawMap();return}}if((e.key==='Delete'||e.key==='Backspace')&&selLine&&!addMode&&!e.target.closest('input,textarea,select')&&!$('dlg').open){e.preventDefault();delSelLine();return}if(e.key==='Escape'){if(addMode)stopAdd();else if(selLine){selLine=null;drawMap();renderDetail()}}if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!e.target.closest('input,textarea')){e.preventDefault();doUndo()}});
+
+/* ---------- 起動 ---------- */
+function setMode(m){mode=m;$('mode').textContent='この端末に保存';}
+
+/* ---------- デスクトップアプリ（Claudeデスクトップアプリからインストール） ---------- */
+var dsk=null;
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#2d6a33';g.beginPath();g.roundRect(8,8,240,240,48);g.fill();
+  g.fillStyle='rgba(255,255,255,.14)';g.strokeStyle='#ffe14d';g.lineWidth=12;g.lineJoin='round';
+  g.beginPath();g.moveTo(56,70);g.lineTo(196,58);g.lineTo(206,186);g.lineTo(62,200);g.closePath();g.fill();g.stroke();
+  g.strokeStyle='#ec7a12';g.lineWidth=12;g.lineCap='round';g.beginPath();g.moveTo(84,94);g.lineTo(96,176);g.stroke();g.beginPath();g.moveTo(130,90);g.lineTo(142,172);g.stroke();
+  g.fillStyle='#ec7a12';[[84,94],[130,90]].forEach(([x,y])=>{g.beginPath();g.arc(x,y,12,0,7);g.fill()});
+  g.fillStyle='#fff';[[96,176],[142,172]].forEach(([x,y])=>{g.beginPath();g.arc(x,y,12,0,7);g.fill();g.strokeStyle='#ec7a12';g.lineWidth=5;g.stroke()});
+  return c.toDataURL('image/png')}
+const dErr=e=>{const m=String(e?.message||e);return /^EPERM/.test(m)?'パソコンのファイルへのアクセスが許可されていません（アプリの設定で「フルアクセス」を許可してください）':/^ENOENT/.test(m)?'場所が見つかりません':/^ENOSYS/.test(m)?'この環境ではファイル操作が使えません':m};
+async function diskPlaces(){const out=[];const plat=await dsk.os.platform();
+  if(plat==='win32'){for(const L of 'DEFGHIJKLMNOPQRSTUVWXYZ'){const r=L+':/';try{if(await dsk.fs.exists(r))out.push({path:r,label:L+'ドライブ',farm:await dsk.fs.exists(r+'Farm')})}catch(e){}}}
+  else{const bases=plat==='darwin'?['/Volumes']:['/media','/run/media'];for(const b of bases){try{for(const d of await dsk.fs.readdir(b)){if(!d.isDirectory)continue;let p=b+'/'+d.name;if(plat!=='darwin'){try{const sub=await dsk.fs.readdir(p);if(!await dsk.fs.exists(p+'/Farm')&&sub.some(x=>x.isDirectory)){for(const x of sub)if(x.isDirectory)out.push({path:p+'/'+x.name+'/',label:x.name,farm:await dsk.fs.exists(p+'/'+x.name+'/Farm')});continue}}catch(e){}}
+      out.push({path:p+'/',label:d.name,farm:await dsk.fs.exists(p+'/Farm')})}}catch(e){}}}
+  return out}
+function diskDlg(kind,list){
+  const exp=kind==='export';
+  openDlg(exp?'USB・フォルダへ直接書き出し':'USBから直接読込',`<p class="mute">${exp?`${list.length}圃場を、選んだ場所の「Farm」フォルダに、NX510と同じ形（Farm／農場名／圃場名／）で書き出します。`:'選んだ場所の「Farm」フォルダ（なければその場所そのもの）から、境界とNavLineを読み込みます。'}</p>
+    <div id="dpList"><p class="mute">ドライブを探しています…（初回はファイルへのアクセス許可を聞かれます）</p></div>
+    <label for="dpPath">場所（直接入力もできます）</label><input id="dpPath" placeholder="${'例：E:/'}"><div id="dpNote" class="mute" style="margin-top:6px"></div>`,
+    [['キャンセル'],[exp?'書き出す':'読み込む','pri',()=>run()]]);
+  const note=async()=>{const p=$('dpPath').value.trim();if(!p){$('dpNote').textContent='';return}try{const r=p.replace(/\\/g,'/').replace(/\/?$/,'/');const has=await dsk.fs.exists(r+'Farm');$('dpNote').textContent=has?(exp?'この場所には「Farm」フォルダがあります。同じ名前のファイルは上書きされ、それ以外のファイルは残ります。':'「Farm」フォルダから読み込みます。'):(exp?'新しく「Farm」フォルダを作ります。':'「Farm」フォルダがないため、この場所から探します。')}catch(e){$('dpNote').textContent=dErr(e)}};
+  $('dpPath').onchange=note;
+  diskPlaces().then(ps=>{const L=$('dpList');if(!L)return;if(!ps.length){L.innerHTML='<p class="mute">USBメモリなどが見つかりませんでした。差し込んでから開き直すか、場所を直接入力してください。</p>';return}
+    L.innerHTML=ps.map((p,i)=>`<label class="chk" style="color:inherit"><input type="radio" name="dp" value="${esc(p.path)}" ${i===0||p.farm?'checked':''}><b>${esc(p.label)}</b> <span class="mute">${esc(p.path)}${p.farm?'・Farmフォルダあり':''}</span></label>`).join('');
+    const pick=()=>{const r=L.querySelector('input[name=dp]:checked');if(r){$('dpPath').value=r.value;note()}};L.querySelectorAll('input[name=dp]').forEach(r=>r.onchange=pick);
+    const f=ps.find(p=>p.farm);if(f){L.querySelector(`input[value="${CSS.escape(f.path)}"]`).checked=true}pick()}).catch(e=>{const L=$('dpList');if(L)L.innerHTML=`<p class="warn">${esc(dErr(e))}</p>`});
+  async function run(){let root=$('dpPath').value.trim().replace(/\\/g,'/');if(!root){toast('場所を選んでください');return}if(!root.endsWith('/'))root+='/';
+    const btn=$('dlgF').querySelector('.pri');btn.disabled=true;btn.textContent=exp?'書き出し中…':'読み込み中…';
+    try{
+      if(exp){const files=chcFiles(list);const dirs=new Set(files.map(f=>root+f.path.slice(0,f.path.lastIndexOf('/'))));for(const d of dirs)await dsk.fs.mkdir(d,{recursive:true});
+        for(const f of files)await dsk.fs.writeFile(root+f.path,typeof f.data==='string'?f.data:new Uint8Array(f.data));
+        closeDlg();toast(`${list.length}圃場（${files.length}ファイル）を ${root}Farm に書き出しました`);dsk.shell.showItemInFolder(root+'Farm').catch(()=>{});
+      }else{const base=await dsk.fs.exists(root+'Farm')?root+'Farm/':root;const prefix=base.endsWith('Farm/')?'Farm/':'';const files=[];
+        const walk=async(dir,rel,depth)=>{if(depth>6)return;for(const e of await dsk.fs.readdir(dir)){if(e.isDirectory)await walk(dir+e.name+'/',rel+e.name+'/',depth+1);else if(e.isFile&&/\.(shp|shx|dbf|prj|cpg)$/i.test(e.name)){const b=await dsk.fs.readFile(dir+e.name);files.push({path:prefix+rel+e.name,name:e.name,buf:b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)})}}};
+        await walk(base,'',0);closeDlg();if(!files.length){toast('境界・ラインのshpが見つかりませんでした');return}
+        importFiles({cands:await buildFromFiles(files)})}
+    }catch(e){btn.disabled=false;btn.textContent=exp?'書き出す':'読み込む';toast((exp?'書き出せませんでした：':'読み込めませんでした：')+dErr(e))}}
+}
+/* デモデータ（栃木県佐野市馬門町の田んぼの区画に合わせた架空の圃場） */
+const DEMO=[{"id":"demoA","name":"デモ圃場A（大区画）","bname":"デモ圃場A（大区画）","farm":"デモ農場","memo":"デモデータです（自由に編集・削除できます）","rings":[{"p":[139.599666595,36.2769568,139.601039886,36.2769568,139.601039886,36.275979431,139.599591494,36.275979431,139.599666595,36.2769568]}],"lines":[{"id":"demoA_l0","name":"デモAB_1","p":[139.6010077,36.276922203,139.6010077,36.276014028]},{"id":"demoA_l1","name":"デモAB_2（ずれ）","p":[139.599709511,36.276930852,139.600995746,36.276885579]}]},{"id":"demoB","name":"デモ圃場B","bname":"デモ圃場B","farm":"デモ農場","memo":"デモデータです（自由に編集・削除できます）","rings":[{"p":[139.601265192,36.276870307,139.602059126,36.276870307,139.602059126,36.276671375,139.601265192,36.276671375,139.601265192,36.276870307]}],"lines":[{"id":"demoB_l0","name":"デモAB_3","p":[139.601297379,36.27684436,139.602026939,36.27684436]}]},{"id":"demoC","name":"デモ圃場C","bname":"デモ圃場C","farm":"デモ農場","memo":"デモデータです（自由に編集・削除できます）","rings":[{"p":[139.602102041,36.275901587,139.602895975,36.275901587,139.602895975,36.275650756,139.602102041,36.275650756,139.602102041,36.275901587]}],"lines":[{"id":"demoC_l0","name":"デモAB_4","p":[139.602134228,36.275875639,139.602863789,36.275875639]}]},{"id":"demoC1","name":"デモ圃場C(1)","bname":"デモ圃場C(1)","farm":"デモ農場","memo":"デモデータです（重複チェックの例）","rings":[{"p":[139.602102041,36.275901587,139.602895975,36.275901587,139.602895975,36.275650756,139.602102041,36.275650756,139.602102041,36.275901587]}],"lines":[{"id":"demoC1_l0","name":"デモAB_4","p":[139.602134228,36.275875639,139.602863789,36.275875639]}]},{"id":"demoE","name":"デモ_ABラインのみ","bname":"デモ_ABラインのみ","farm":"デモ農場","memo":"デモデータです（境界を描く・紐付けの例）","rings":[],"lines":[{"id":"demoE_l0","name":"デモAB_5","p":[139.601297379,36.27706924,139.602026939,36.27706924]},{"id":"demoE_l1","name":"デモAB_6","p":[139.601297379,36.276930852,139.602026939,36.276930852]}]},{"id":"demoD","name":"デモ圃場D","bname":"デモ圃場D","farm":"デモ農場2","memo":"デモデータです（自由に編集・削除できます）","rings":[{"p":[139.602102041,36.277086538,139.602895975,36.277086538,139.602895975,36.276904904,139.602102041,36.276904904,139.602102041,36.277086538]}],"lines":[{"id":"demoD_l0","name":"デモAB_7","p":[139.602134228,36.27706059,139.602863789,36.27706059]}]}];
+fields=lsLoad();
+try{if(!Object.keys(fields).length&&!localStorage.getItem('chc-demo-seeded')){DEMO.forEach(f=>fields[f.id]=clone(f));lsSave();localStorage.setItem('chc-demo-seeded','1')}}catch(e){}
+setMode('local');renderAll();
+requestAnimationFrame(()=>fitAll());
+/* PWA：インストールとオフライン対応 */
+let instEv=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('bInst').textContent='アプリとしてインストール';$('bInst').hidden=false});
+addEventListener('appinstalled',()=>{$('bInst').hidden=true;toast('インストールしました。ホーム画面から開けます')});
+$('bInst').onclick=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;$('bInst').hidden=true};
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
