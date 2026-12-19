@@ -2,7 +2,7 @@
    - アプリ本体：オフラインでも開けるように保存（更新があれば次回起動時に反映）
    - 航空写真（地理院タイル）：一度見た場所は圏外でも表示できるように保存（上限あり）
    - 筆ポリゴン（同梱の佐野市分）：最初に保存 */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const APP = 'app-' + VERSION;
 const TILES = 'tiles-v1';
 const FONTS = 'fonts-v1';
