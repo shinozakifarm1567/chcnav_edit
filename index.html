@@ -792,9 +792,9 @@ $('nDel').onclick=delBoundary;$('nStep').onchange=e=>e.target.blur();
 ['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('bndui').addEventListener(t,e=>e.stopPropagation()));
 
 /* ---------- 筆ポリゴンから境界を作る ---------- */
-/* 同梱：佐野市の筆ポリゴン（fude/*.json、0.02度四方ごと）。ほかの地域は読み込んだものをこの端末（IndexedDB）に保存 */
+/* 同梱：佐野市 馬門町・高山町・越名町の筆ポリゴン（fude-data.json、0.02度四方ごと）。ほかの地域は読み込んだものをこの端末（IndexedDB）に保存 */
 const FC=0.02;let fudeIdx=null,fMode=null;const fudeCells=new Map(),fudeLoading=new Map();let fudeUserKeys=new Set();
-fetch('fude/index.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.cells)fudeIdx=new Set(j.cells)}).catch(()=>{});
+let fudeRaw={};const fudeReady=fetch('fude-data.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.cells){fudeRaw=j.cells;fudeIdx=new Set(Object.keys(j.cells))}}).catch(()=>{});
 const idb=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{try{const q=indexedDB.open('chc-fude',1);q.onupgradeneeded=()=>q.result.createObjectStore('cells');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}}));
   const tx=(m,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('cells',m),st=t.objectStore('cells'),r=fn(st);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)}));
   return {get:k=>tx('readonly',s=>s.get(k)),put:(k,v)=>tx('readwrite',s=>s.put(v,k)),keys:()=>tx('readonly',s=>s.getAllKeys())}})();
@@ -803,7 +803,7 @@ function decodeCell(o){const ox=o.o[0]*FC,oy=o.o[1]*FC,key=o.o[0]+'_'+o.o[1];ret
   for(let j=0;j<d.length;j+=2){x+=d[j];y+=d[j+1];const X=ox+x*1e-7,Y=oy+y*1e-7;p.push(X,Y);if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}
   return {id:key+':'+i,t:e[0],p,bb:[x0,y0,x1,y1]}})}
 function loadCell(k){if(fudeCells.has(k))return Promise.resolve(fudeCells.get(k));if(fudeLoading.has(k))return fudeLoading.get(k);
-  const pr=(fudeIdx&&fudeIdx.has(k)?fetch('fude/'+k+'.json').then(r=>r.ok?r.json():null):fudeUserKeys.has(k)?idb.get(k):Promise.resolve(null))
+  const pr=(fudeIdx&&fudeIdx.has(k)?Promise.resolve(fudeRaw[k]):fudeUserKeys.has(k)?idb.get(k):Promise.resolve(null))
     .then(o=>{const v=o&&o.f?decodeCell(o):[];fudeCells.set(k,v);fudeLoading.delete(k);return v}).catch(()=>{fudeLoading.delete(k);fudeCells.set(k,[]);return []});
   fudeLoading.set(k,pr);return pr}
 function fudeView(W,H){const a=unsc(0,0),b=unsc(W,H);const x0=Math.floor(Math.min(a[0],b[0])/FC),x1=Math.floor(Math.max(a[0],b[0])/FC),y0=Math.floor(Math.min(a[1],b[1])/FC),y1=Math.floor(Math.max(a[1],b[1])/FC);
@@ -821,7 +821,7 @@ function fudeArea(){let a=0;fMode.sel.forEach(e=>{a+=Math.abs(areaM2(e.p.concat(
 function updFude(){if(!fMode){$('fudeui').style.display='none';return}$('fudeui').style.display='flex';const n=fMode.sel.size;$('fuN').textContent=n+'筆';$('fuA').textContent=n?fmtA(fudeArea())+'a':'';$('fuOk').disabled=!n;$('fuClr').disabled=!n;
   $('hint').textContent=n?'続けて筆をタップで追加・解除。「境界にする」で外周を境界にします':'境界にしたい筆をタップ（複数選べます）';$('hint').style.display='block'}
 function startFude(){if(bMode)stopDraw();if(addMode)stopAdd();selLine=null;selBnd=false;fMode={sel:new Map()};svg.classList.add('add');updFude();drawMap();
-  if(!fudeIdx&&!fudeUserKeys.size)toast('この地域の筆ポリゴンがありません。「他地域の筆」から読み込めます')}
+  fudeReady.then(()=>{if(fMode&&!fudeIdx&&!fudeUserKeys.size)toast('筆ポリゴンを読み込めませんでした。「他地域の筆」から読み込めます')})}
 function stopFude(){fMode=null;svg.classList.remove('add');$('hint').style.display='none';updFude();drawMap()}
 function fudeClick(ll){const W=svg.clientWidth,H=svg.clientHeight,v=fudeView(W,H);if(!v.ks)return;let hit=null;
   for(const k of v.ks){const c=fudeCells.get(k)||[];for(const e of c){if(ll[0]<e.bb[0]||ll[0]>e.bb[2]||ll[1]<e.bb[1]||ll[1]>e.bb[3])continue;if(pip(ll,e.p.concat(e.p.slice(0,2)))){hit=e;break}}if(hit)break}
