@@ -34,7 +34,7 @@ header button{background:transparent;color:#fff;border-color:#ffffff66}header bu
 header button.acc{background:var(--acc);border-color:var(--acc)}
 header .acts{display:contents}header .sm2{display:none}@media(max-width:640px){header .sm2{display:inline}}
 @media(max-width:640px){header{padding:8px 10px;gap:8px}header h1{font-size:19px}#mode{font-size:12px}header #bUndo{min-height:34px;padding:0 10px;font-size:13px}
-header .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}header .acts .lg{display:none}header .acts button{min-height:40px;padding:0 1px;font-size:clamp(10px,3.1vw,14px);white-space:nowrap;letter-spacing:-.02em}header #bInst .lg{display:none}header #bInst{min-height:34px;padding:0 10px;font-size:13px}}
+header .acts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;width:100%}header .acts .lg{display:none}header .acts button{min-height:40px;padding:0 1px;font-size:clamp(9.5px,2.75vw,14px);white-space:nowrap;letter-spacing:-.02em}header #bInst .lg{display:none}header #bInst{min-height:34px;padding:0 10px;font-size:13px}}
 @media(max-width:420px){#mode{display:none}}
 #mode{font-size:13px;opacity:.85}
 </style>
@@ -47,6 +47,7 @@ header .acts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
   <button id="bOpt" title="全圃場の今あるABラインを境界の辺に合わせて修正">一括最適化</button>
   <button id="bAddL" title="全圃場で、ABラインのない境界の辺にラインを追加">一括AB追加</button>
   <button id="bDup">重複<span class="lg">チェック</span><span class="sm2">確認</span></button>
+  <button id="bFRep" title="境界を筆ポリゴンの形に置き換える">筆で置換</button>
   <button id="bImp" class="acc"><span class="lg">ファイル</span>読込</button>
   <button id="bExp">書き出し</button>
   </div>
@@ -199,7 +200,8 @@ async function del(id,keepUndo){
 function pushUndo(id){undo.push({id,before:fields[id]?clone(fields[id]):null});if(undo.length>50)undo.shift();$('bUndo').disabled=false}
 async function doUndo(){
   clearTimeout(nTimer);nLast=0;const u=undo.pop();if(!u)return;
-  if(u.before)await put(u.before,true);else await del(u.id,true);
+  if(u.group){for(const g of u.group){if(g.before)await put(g.before,true);else await del(g.id,true)}}
+  else if(u.before)await put(u.before,true);else await del(u.id,true);
   $('bUndo').disabled=!undo.length;renderAll();
 }
 
@@ -378,6 +380,65 @@ function toDiary(list){let skip=0;const feats=[];
     feats.push({type:'Feature',properties:{登録番号:null,圃場名:f.name,作物:'',品種:'',"面積(a)":Math.round(st.area/10)/10,定植日:null,農地番号:'',地番:'',地目:'',代表点緯度:+c[1].toFixed(7),代表点経度:+c[0].toFixed(7),メモ:[f.farm?'農場：'+f.farm:'',f.memo||''].filter(Boolean).join('／'),農場:f.farm||'',出典:'圃場ライン管理'},
       geometry:polys.length===1?{type:'Polygon',coordinates:polys[0]}:{type:'MultiPolygon',coordinates:polys}})});
   return {n:feats.length,skip,text:JSON.stringify({type:'FeatureCollection',name:'圃場ライン管理_日誌用',features:feats},null,1)}}
+/* ---------- 境界を筆ポリゴンに置き換え ---------- */
+/* 境界と重なる筆（筆の半分以上が境界の中、または境界の半分以上がその筆の中）を集め、合わせた外周を新しい境界にする */
+async function fudeCandidates(ring){const q=pairs(ring.p);let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;q.forEach(([x,y])=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y});
+  const ks=[];for(let ix=Math.floor(x0/FC);ix<=Math.floor(x1/FC);ix++)for(let iy=Math.floor(y0/FC);iy<=Math.floor(y1/FC);iy++)ks.push(ix+'_'+iy);
+  const all=(await Promise.all(ks.map(loadCell))).flat();const seen=new Set();
+  return all.filter(e=>{if(seen.has(e.id))return false;seen.add(e.id);return !(e.bb[2]<x0||e.bb[0]>x1||e.bb[3]<y0||e.bb[1]>y1)})}
+const tPoly=flat=>{const c=pairs(flat);const a=c[0],b=c[c.length-1];if(a[0]!==b[0]||a[1]!==b[1])c.push(a.slice());return turf.polygon([c])};
+async function fudeMatchRing(ring){
+  const lat0=ring.p[1],ra=Math.abs(areaM2(ring.p,lat0));if(!(ra>1))return {err:'境界が小さすぎます'};
+  const cand=await fudeCandidates(ring);if(!cand.length)return {err:'この場所の筆データがありません'};
+  let B;try{B=tPoly(ring.p)}catch(e){return {err:'境界の形を読めません'}}
+  const hit=[];
+  for(const e of cand){const fa=Math.abs(areaM2(e.p.concat(e.p.slice(0,2)),lat0));let ia=0;
+    try{const I=turf.intersect(turf.featureCollection([B,tPoly(e.p)]));if(I)ia=turf.area(I)}catch(_){continue}
+    if(ia>=fa*0.5||ia>=ra*0.5)hit.push(e)}
+  if(!hit.length)return {err:'重なる筆がありません'};
+  /* 筆と筆のあいだの畦や水路（すき間）を埋めるため、外側に広げて合わせてから同じだけ縮める。1つにまとまらなければ幅を広げて再計算 */
+  let geo;try{for(const w of [0.6,1.5,2.5,4]){const polys=hit.map(e=>turf.buffer(tPoly(e.p),w,{units:'meters'}));
+      let u=polys.length>1?turf.union(turf.featureCollection(polys)):polys[0];u=turf.buffer(u,-w,{units:'meters'});u=turf.simplify(u,{tolerance:0.000002,highQuality:true});geo=u.geometry;
+      if(geo.type==='Polygon'||geo.coordinates.length===1)break}}
+  catch(e){return {err:'外周を計算できませんでした'}}
+  const parts=geo.type==='MultiPolygon'?geo.coordinates.map(c=>c[0]):[geo.coordinates[0]];
+  const ringA=r=>Math.abs(areaM2(r.flat(),r[0][1]));parts.sort((a,b)=>ringA(b)-ringA(a));
+  const np=closeCW(parts[0].flat());return {p:np,n:hit.length,oldA:ra,newA:Math.abs(areaM2(np,np[1])),split:parts.length>1}}
+async function fudeRepDlg(){
+  if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
+  const withB=Object.values(fields).filter(f=>(f.rings||[]).some(r=>okP(r.p)&&r.p.length>=6)).sort(sorter);
+  if(!withB.length){toast('境界のある圃場がありません');return}
+  const farms=[...new Set(withB.map(f=>f.farm||''))];
+  openDlg('境界を筆ポリゴンに置き換え',`<p class="mute" style="margin-top:0">今の境界と重なる筆ポリゴンを探し、その筆を合わせた外周を新しい境界にします。境界が何筆かにまたがるときは、それらを合わせた外側になります。</p>
+    <p style="margin:10px 0 4px;font-weight:700">対象にする農場・地区</p><div id="frF" style="display:flex;flex-wrap:wrap;gap:4px 14px">${farms.map((fm,i)=>`<label class="chk" style="margin:0;color:inherit;font-size:15px"><input type="checkbox" value="${esc(fm)}" ${fm==='馬門'?'':'checked'}> ${esc(fm||'（農場名なし）')} <span class="mute">${withB.filter(f=>(f.farm||'')===fm).length}</span></label>`).join('')}</div>
+    <p class="mute">「馬門」は最初から外してあります。</p>`,
+    [['閉じる'],['筆と照らし合わせる','pri',run]]);
+  async function run(){const on=new Set([...$('frF').querySelectorAll('input:checked')].map(i=>i.value));const list=withB.filter(f=>on.has(f.farm||''));
+    if(!list.length){toast('農場を選んでください');return}
+    if(typeof fudeReady!=='undefined'){try{await fudeReady}catch(_){}}if(typeof townsReady!=='undefined'){try{await townsReady}catch(_){}}
+    if(!fudeIdx){try{const j=await fetch('fude/index.json').then(r=>r.ok?r.json():null);if(j&&j.cells)fudeIdx=new Set(j.cells)}catch(_){}}
+    $('dlgB').innerHTML=`<p>筆ポリゴンと照らし合わせています…</p><p class="mute" id="frP">0 / ${list.length}</p>`;$('dlgF').innerHTML='';
+    const res=[];let i=0;
+    for(const f of list){const rs=[];for(let k=0;k<f.rings.length;k++){const rg=f.rings[k];if(!(okP(rg.p)&&rg.p.length>=6))continue;rs.push({k,...await fudeMatchRing(rg)})}
+      res.push({f,rs});i++;if($('frP'))$('frP').textContent=i+' / '+list.length;await new Promise(r=>setTimeout(r,0))}
+    show(res)}
+  function show(res){const rows=[];
+    res.forEach(({f,rs})=>rs.forEach(r=>{const id=f.id+':'+r.k;if(r.err){rows.push(`<div class="chk" style="opacity:.65"><input type="checkbox" disabled><label style="margin:0;color:inherit;font-size:14px">${esc(f.farm?f.farm+' / ':'')}<b>${esc(f.name)}</b> <span class="mute">${esc(r.err)}</span></label></div>`);return}
+      const d=(r.newA-r.oldA)/r.oldA*100,big=Math.abs(d)>30;
+      rows.push(`<div class="chk"><input type="checkbox" data-fr="${id}" ${big?'':'checked'}><label style="margin:0;color:inherit;font-size:14px">${esc(f.farm?f.farm+' / ':'')}<b>${esc(f.name)}</b>${f.rings.length>1?` <span class="mute">境界${r.k+1}</span>`:''} <span class="mute">${fmtA(r.oldA)}a → ${fmtA(r.newA)}a（${d>=0?'+':''}${d.toFixed(0)}%・${r.n}筆）</span>${big?' <span class="warn">面積が大きく変わります</span>':''}${r.split?' <span class="warn">離れた筆は除きました</span>':''}</label></div>`)}));
+    const ok=res.reduce((s,x)=>s+x.rs.filter(r=>!r.err).length,0),ng=res.reduce((s,x)=>s+x.rs.filter(r=>r.err).length,0);
+    openDlg('筆ポリゴンとの照合結果',`<p class="mute" style="margin-top:0">置き換えられる境界：${ok}　置き換えられない境界：${ng}。チェックした境界だけ置き換えます。面積が30%以上変わるものは、念のためチェックを外してあります。</p>
+      <div class="row" style="margin:0 0 6px"><button class="sm" id="frA">全選択</button><button class="sm" id="frN">全解除</button></div><div id="frL" style="max-height:min(50vh,440px);overflow:auto">${rows.join('')}</div>
+      ${typeof townDlg==='function'&&ng?'<p class="mute">「この場所の筆データがありません」は、「筆から作る」→「他地域の筆」でその町をダウンロードすると照合できます。</p>':''}<p class="mute">置き換えたあとでも「元に戻す」1回で、まとめて元に戻せます。</p>`,
+      [['閉じる'],['チェックした境界を置き換える','pri',()=>apply(res)]]);
+    $('frA').onclick=()=>$('frL').querySelectorAll('input[data-fr]').forEach(c=>c.checked=true);$('frN').onclick=()=>$('frL').querySelectorAll('input[data-fr]').forEach(c=>c.checked=false)}
+  async function apply(res){const pick=new Set([...$('frL').querySelectorAll('input[data-fr]:checked')].map(c=>c.dataset.fr));if(!pick.size){toast('置き換える境界を選んでください');return}
+    const group=[];let n=0;
+    for(const {f,rs} of res){const use=rs.filter(r=>!r.err&&pick.has(f.id+':'+r.k));if(!use.length)continue;
+      group.push({id:f.id,before:clone(f)});const nf=clone(f);use.forEach(r=>{nf.rings[r.k]={...nf.rings[r.k],p:r.p};n++});await put(nf,true)}
+    undo.push({group});if(undo.length>50)undo.shift();$('bUndo').disabled=false;
+    closeDlg();renderAll();toast(`${n}か所の境界を筆ポリゴンに置き換えました（元に戻す1回で戻せます）`)}
+}
 function toGeo(list){const feats=[];list.forEach(f=>{f.rings.forEach(r=>feats.push({type:'Feature',properties:{field:f.name,farm:f.farm,kind:'boundary',name:f.name+'_boundary'},geometry:{type:'Polygon',coordinates:[pairs(r.p)]}}));f.lines.forEach(l=>feats.push({type:'Feature',properties:{field:f.name,farm:f.farm,kind:'line',name:l.name},geometry:{type:'LineString',coordinates:pairs(l.p)}}))});return JSON.stringify({type:'FeatureCollection',features:feats},null,1)}
 function toCSV(list){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';const rows=[['農場','圃場','種類','名前','A緯度','A経度','B緯度','B経度','方位角(度)','長さ(m)','面積(a)'].join(',')];
   list.forEach(f=>{const s=stats(f);if(f.rings.length)rows.push([q(f.farm),q(f.name),'境界',q(f.name+'_boundary'),'','','','','','',fmtA(s.area)].join(','));
@@ -993,7 +1054,7 @@ function placeHint(){const pan=['fudeui','drawui'].map(i=>$(i)).find(e=>e&&e.sty
 
 /* ---------- 読込UI ---------- */
 $('bImp').onclick=()=>openDlg('ファイル読込',`<p>CHCNAVで書き出したものを、そのまま読み込めます。</p><ul class="mute"><li>フォルダごと（境界とNavLineが圃場フォルダに入っている形）</li><li>zipファイル</li><li>shp・shx・dbf・prj・cpg のファイル一式</li><li>このツールのJSONバックアップ</li></ul><p class="mute">画面にドラッグ＆ドロップしても読み込めます。</p>`,[['キャンセル'],['フォルダを選ぶ','',()=>{closeDlg();$('fDir').click()}],['ファイルを選ぶ',dsk?.fs?'':'pri',()=>{closeDlg();$('fFiles').click()}],...(dsk?.fs?[['USBから直接読込','pri',()=>{closeDlg();diskDlg('import')}]]:[])]);
-$('bExp').onclick=exportDlg;$('bUndo').onclick=doUndo;$('bDup').onclick=()=>dupDlg(false);$('bOpt').onclick=()=>optDlg(true,'fix');$('bAddL').onclick=()=>optDlg(true,'add');
+$('bExp').onclick=exportDlg;$('bUndo').onclick=doUndo;$('bDup').onclick=()=>dupDlg(false);$('bFRep').onclick=()=>fudeRepDlg();$('bOpt').onclick=()=>optDlg(true,'fix');$('bAddL').onclick=()=>optDlg(true,'add');
 $('fFiles').onchange=e=>{importFiles([...e.target.files]);e.target.value=''};
 $('fDir').onchange=e=>{importFiles([...e.target.files]);e.target.value=''};
 let dragN=0;
