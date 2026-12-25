@@ -397,13 +397,8 @@ async function fudeMatchRing(ring){
     if(ia>=fa*0.5||ia>=ra*0.5)hit.push(e)}
   if(!hit.length)return {err:'重なる筆がありません'};
   /* 筆と筆のあいだの畦や水路（すき間）を埋めるため、外側に広げて合わせてから同じだけ縮める。1つにまとまらなければ幅を広げて再計算 */
-  let geo;try{for(const w of [0.6,1.5,2.5,4]){const polys=hit.map(e=>turf.buffer(tPoly(e.p),w,{units:'meters'}));
-      let u=polys.length>1?turf.union(turf.featureCollection(polys)):polys[0];u=turf.buffer(u,-w,{units:'meters'});u=turf.simplify(u,{tolerance:0.000002,highQuality:true});geo=u.geometry;
-      if(geo.type==='Polygon'||geo.coordinates.length===1)break}}
-  catch(e){return {err:'外周を計算できませんでした'}}
-  const parts=geo.type==='MultiPolygon'?geo.coordinates.map(c=>c[0]):[geo.coordinates[0]];
-  const ringA=r=>Math.abs(areaM2(r.flat(),r[0][1]));parts.sort((a,b)=>ringA(b)-ringA(a));
-  const np=closeCW(parts[0].flat());return {p:np,n:hit.length,oldA:ra,newA:Math.abs(areaM2(np,np[1])),split:parts.length>1}}
+  let outer;try{outer=fudeOuter(hit)}catch(e){return {err:'外周を計算できませんでした'}}
+  const np=closeCW(outer.flat());return {p:np,n:hit.length,oldA:ra,newA:Math.abs(areaM2(np,np[1])),split:false}}
 async function fudeRepDlg(){
   if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
   const withB=Object.values(fields).filter(f=>(f.rings||[]).some(r=>okP(r.p)&&r.p.length>=6)).sort(sorter);
@@ -936,15 +931,18 @@ function fudeClick(ll){const W=svg.clientWidth,H=svg.clientHeight,v=fudeView(W,H
   for(const k of v.ks){const c=fudeCells.get(k)||[];for(const e of c){if(ll[0]<e.bb[0]||ll[0]>e.bb[2]||ll[1]<e.bb[1]||ll[1]>e.bb[3])continue;if(pip(ll,e.p.concat(e.p.slice(0,2)))){hit=e;break}}if(hit)break}
   if(!hit){toast('ここには筆ポリゴンがありません');return}if(fMode.sel.has(hit.id))fMode.sel.delete(hit.id);else fMode.sel.set(hit.id,hit);updFude();drawMap()}
 function fudeFinish(){if(!fMode||!fMode.sel.size)return;if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
-  let geo;try{const polys=[...fMode.sel.values()].map(e=>{const c=pairs(e.p);c.push(c[0].slice());return turf.buffer(turf.polygon([c]),0.6,{units:'meters'})});
-    let u=polys.length>1?turf.union(turf.featureCollection(polys)):polys[0];u=turf.buffer(u,-0.6,{units:'meters'});u=turf.simplify(u,{tolerance:0.000002,highQuality:true});geo=u.geometry}
-  catch(e){toast('外周を計算できませんでした：'+(e.message||e));return}
-  const parts=geo.type==='MultiPolygon'?geo.coordinates.map(c=>c[0]):[geo.coordinates[0]];
-  const flat=r=>r.flat();const ringA=r=>Math.abs(areaM2(flat(r),r[0][1]));parts.sort((a,b)=>ringA(b)-ringA(a));
-  const go=r=>{const p=closeCW(flat(r));stopFude();useRing(p)};
-  if(parts.length===1){go(parts[0]);return}
-  openDlg('選んだ筆が離れています',`<p>選んだ筆は${parts.length}つのかたまりに分かれていて、1つの境界にまとまりません。</p><p class="mute">いちばん大きいかたまり：${fmtA(ringA(parts[0]))}a</p>`,
-    [['選び直す'],['いちばん大きい部分を境界にする','pri',()=>{closeDlg();go(parts[0])}]])}
+  let ring;try{ring=fudeOuter([...fMode.sel.values()])}catch(e){toast('外周を計算できませんでした：'+(e.message||e));return}
+  stopFude();useRing(closeCW(ring.flat()))}
+/* 選んだ筆を合わせた外周（1つの輪）を返す。畦や水路のすき間は埋め、それでも離れている筆は全部を包む外周にする */
+function fudeOuter(list){
+  const poly=e=>{const c=pairs(e.p);const a=c[0],b=c[c.length-1];if(a[0]!==b[0]||a[1]!==b[1])c.push(a.slice());return turf.polygon([c])};
+  let geo=null;
+  for(const w of [0.6,1.5,2.5,4,8,15]){const ps=list.map(e=>turf.buffer(poly(e),w,{units:'meters'}));
+    let u=ps.length>1?turf.union(turf.featureCollection(ps)):ps[0];u=turf.buffer(u,-w,{units:'meters'});
+    if(u&&(u.geometry.type==='Polygon'||u.geometry.coordinates.length===1)){geo=turf.simplify(u,{tolerance:0.000002,highQuality:true}).geometry;break}}
+  if(!geo){/* 遠く離れているときは、全部の筆を包む外周（凸包） */
+    const pts=turf.featureCollection(list.flatMap(e=>pairs(e.p).map(q=>turf.point(q))));geo=turf.convex(pts).geometry}
+  return geo.type==='MultiPolygon'?geo.coordinates[0][0]:geo.coordinates[0]}
 async function fudeImport(file){const W=svg.clientWidth,H=svg.clientHeight;const a=unsc(0,0),b=unsc(W,H);
   const m=0.03,x0=Math.floor((Math.min(a[0],b[0])-m)/FC),x1=Math.floor((Math.max(a[0],b[0])+m)/FC),y0=Math.floor((Math.min(a[1],b[1])-m)/FC),y1=Math.floor((Math.max(a[1],b[1])+m)/FC);
   if((x1-x0+1)*(y1-y0+1)>100){toast('地図をもう少し拡大してから読み込んでください（周り約3kmを取り出します）');return}
