@@ -84,7 +84,7 @@ main{display:grid;grid-template-columns:280px minmax(0,1fr) 340px;grid-template-
 #mapbar>*{pointer-events:auto}
 #bndui{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:5px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #00c2e0;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}
 #bndui b{font-size:13px;padding:0 4px}#bndui button{min-height:40px;min-width:42px;padding:0 8px;font-size:15px}#bndui select{width:auto;padding:4px 6px;font-size:14px}#bndui label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px;color:var(--ink)}#bndui label input{width:18px;height:18px}#bndui span{font-size:12px;color:var(--mute);min-width:9em;text-align:center}
-#fudeui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:6px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #2f6fd6;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}#fudeui b{font-size:14px;padding:0 4px}#fudeui span{font-size:13px;color:var(--mute);padding-right:4px}#fudeui button{min-height:40px;padding:0 10px;font-size:14px}
+#fudeui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:6px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #2f6fd6;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}#fudeui b{font-size:14px;padding:0 4px}#sumui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;flex-wrap:wrap;width:max-content;justify-content:center;align-items:center;gap:6px;max-width:calc(100% - 16px);background:var(--panel);border:2px solid #7a3fb5;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3}#sumui b{font-size:15px;padding:0 4px;color:#7a3fb5}#sumui span{font-size:15px;font-weight:700;padding-right:4px}#sumui button{min-height:38px;padding:0 10px;font-size:14px}#sumui button.on{background:#7a3fb5;border-color:#7a3fb5;color:#fff}#fudeui span{font-size:13px;color:var(--mute);padding-right:4px}#fudeui button{min-height:40px;padding:0 10px;font-size:14px}
 #attr2{position:absolute;right:6px;bottom:24px;max-width:calc(100% - 12px);font-size:11px;background:color-mix(in srgb,var(--panel) 85%,transparent);padding:1px 6px;border-radius:4px;color:var(--ink);display:none;z-index:3}
 #drawui{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:none;align-items:center;gap:6px;background:var(--panel);border:2px solid #e0b800;border-radius:12px;padding:5px 6px;box-shadow:0 6px 20px #0003;z-index:3;white-space:nowrap}#drawui b{font-size:14px;padding:0 6px}#drawui button{min-height:40px;padding:0 10px;font-size:14px}
 #rotui{position:absolute;display:none;align-items:center;gap:4px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:4px;box-shadow:0 6px 20px #0003;z-index:2;touch-action:none}
@@ -134,6 +134,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
       <button class="sm acc" id="bAdd">地図でAB追加</button>
       <button class="sm" id="bFude" style="background:#2f6fd6;border-color:#2f6fd6;color:#fff">筆から作る</button>
       <button class="sm" id="bDraw" style="background:#e0b800;border-color:#e0b800;color:#1a1a00">境界を描く</button>
+      <button class="sm" id="bSum" style="background:#7a3fb5;border-color:#7a3fb5;color:#fff">面積合計</button>
       <button class="sm" id="bPhoto" aria-pressed="true">航空写真</button>
     </div>
     <div id="rotui" role="group" aria-label="ABラインの角度"><span id="rPv" style="font-size:13px;font-weight:700;color:var(--acc);padding:0 4px"></span><button id="rM" title="反時計回りに1°">−1°</button><b id="rAz"></b><button id="rP" title="時計回りに1°">＋1°</button><button id="rD" title="このABラインを削除 (Deleteキー)" style="color:var(--red)">削除</button><button class="x" id="rX" title="選択解除" aria-label="選択解除">×</button></div>
@@ -143,6 +144,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
     <div id="fudeui" role="group" aria-label="筆ポリゴンから境界を作る"><b id="fuN">0筆</b><span id="fuA"></span><button id="fuClr">選択解除</button><button id="fuOk" class="pri" style="background:#2f6fd6;border-color:#2f6fd6">境界にする</button><button id="fuImp" title="佐野市のほかの町の筆ポリゴンをダウンロード">他地域の筆</button><button id="fuX">やめる</button></div>
     <a id="attr2" href="https://www.maff.go.jp/j/tokei/porigon/" target="_blank" rel="noopener">筆ポリゴン：農林水産省「筆ポリゴンデータ（2026年公開）」を加工して作成</a>
     <input type="file" id="fuFile" hidden accept=".fgb,.geojson,.json">
+    <div id="sumui" role="group" aria-label="面積の合計"><b id="smN">0圃場</b><span id="smA">0a</span><button id="smLasso" title="地図を点で囲んで、中の圃場をまとめて選ぶ">囲んで追加</button><button id="smBack" hidden>1点戻す</button><button id="smList">内訳</button><button id="smClr">選択解除</button><button id="smX">閉じる</button></div>
     <div id="drawui" role="group" aria-label="境界の作図"><b id="dwN">0点</b><button id="dwBack">1点戻す</button><button id="dwOk" class="pri">完了</button><button id="dwX">やめる</button></div>
     <div id="hint"></div>
     <div id="empty"><div><h2>圃場がまだありません</h2><p class="mute">CHCNAVで書き出したフォルダやzip、shpファイル一式を<br>この画面にドロップするか「ファイル読込」から選んでください。</p></div></div>
@@ -585,11 +587,12 @@ function closeDlg(){if($('dlg').open)$('dlg').close()}
 addEventListener('popstate',()=>{if($('dlg').open)$('dlg').close()});
 /* 地図の外の何もない所（ヘッダー・一覧・右パネルの余白）を押したら、今の操作を1段やめる */
 document.addEventListener('click',e=>{if($('dlg').open||e.button)return;const t=e.target;
-  if(!(t instanceof Element)||t.closest('#map,svg,button,input,select,textarea,label,a,summary,details,[data-id],[data-fk],#split,#rotui,#bndui,#fudeui,#drawui,#hint,#bulk,.chk,[contenteditable]'))return;
+  if(!(t instanceof Element)||t.closest('#map,svg,button,input,select,textarea,label,a,summary,details,[data-id],[data-fk],#split,#rotui,#bndui,#fudeui,#drawui,#sumui,#hint,#bulk,.chk,[contenteditable]'))return;
   if(getSelection&&String(getSelection()).length)return;
   if(addMode){stopAdd();return}
   if(bMode){if(bMode.pts.length){toast('描いている途中です。やめるときは「やめる」を押してください')}else stopDraw();return}
   if(fMode){if(fMode.sel.size){toast('筆を選んでいる途中です。やめるときは「やめる」を押してください')}else stopFude();return}
+  if(aMode){if(aMode.lasso&&aMode.lasso.length){toast('囲んでいる途中です')}else if(aMode.lasso){aMode.lasso=null;updSum();drawMap()}else stopSum();return}
   if(selLine){selLine=null;renderDetail();drawMap();return}
   if(selBnd){selBnd=false;drawMap();return}});
 /* 画面の外側（ダイアログ以外の暗い部分）を押したら閉じる */
@@ -628,6 +631,7 @@ function saveFold(){try{localStorage.setItem('chc-fold',JSON.stringify([...folde
 $('fOpen').onclick=()=>{folded.clear();saveFold();renderList()};
 $('fClose').onclick=()=>{Object.values(fields).forEach(f=>folded.add(f.farm||''));saveFold();renderList()};
 function listClick(e){const fh=e.target.closest('button.fh');if(fh){const k=fh.dataset.fk;if(folded.has(k))folded.delete(k);else folded.add(k);saveFold();renderList();return}const fe=e.target.closest('button.fe');if(fe){farmRenameDlg(fe.dataset.farm);return}const fd=e.target.closest('button.fd');if(fd){delFieldsDlg([fd.dataset.del]);return}const b=e.target.closest('button[data-id]');if(!b)return;
+  if(aMode){sumToggle(b.dataset.id);return}
   if(pickMode){const id=b.dataset.id;if(picked.has(id))picked.delete(id);else picked.add(id);renderList();updBulk();return}sel=b.dataset.id;selLine=null;renderAll();fitSel()}
 /* 名前の変更：パソコンはダブルクリック、スマホは長押し */
 let lpT=null,lpFired=false,lpStart=null,lastTap={k:null,t:0};
@@ -793,6 +797,7 @@ function drawMap(){
   if(!ph)out+=`<path d="${gl}" stroke="var(--line)" stroke-width="1"/>`;
   const path=p=>pairs(p).map((q,i)=>{const s=sc(q);return (i?'L':'M')+s[0].toFixed(1)+' '+s[1].toFixed(1)}).join('');
   if(fMode)out+=fudeSvg(W,H,path);
+  const sumO=aMode?sumSvg(path):'';
   const list=Object.values(fields);const others=list.filter(f=>f.id!==sel),cur=fields[sel];
   others.forEach(f=>{const d=f.rings.filter(r=>okP(r.p)).map(r=>path(r.p)+'Z').join('');if(d)out+=`<path d="${d}" fill="${bC}" fill-opacity="${ph?(cur?.04:.12):(cur?.08:.22)}" stroke="${bC}" stroke-width="${cur?1.2:1.8}" stroke-opacity="${cur?.6:1}" fill-rule="evenodd"/>`;
     if(!cur)f.lines.filter(l=>okP(l.p)).forEach(l=>out+=`<path d="${path(l.p)}" stroke="var(--acc)" stroke-width="1.5" fill="none" opacity=".8"/>`)});
@@ -818,6 +823,7 @@ function drawMap(){
   /* 縮尺と方位 */
   const bar=step*V.s;out+=`<g transform="translate(14 ${H-20})"><rect x="-6" y="-22" width="${bar+60}" height="32" rx="6" fill="var(--panel)" opacity=".85"/><path d="M0 0H${bar}M0 -5V0M${bar} -5V0" stroke="var(--ink)" stroke-width="2"/><text x="${bar+6}" y="2" font-size="12" fill="var(--ink)">${step>=1000?step/1000+'km':step+'m'}</text></g>`;
   out+=`<g transform="translate(${W-30} ${H-52})"><circle r="20" cy="2" fill="var(--panel)" opacity=".8"/><path d="M0 -16L7 6L0 1L-7 6Z" fill="var(--ink)"/><text y="20" text-anchor="middle" font-size="12" fill="var(--ink)">N</text></g>`;
+  out+=sumO;
   svg.innerHTML=out;
   $('attr2').style.display=fMode?'block':'none';placeHint();
   if(selBnd&&(selBndFor!==sel||!cur||!cur.rings.some(r=>okP(r.p))||bMode||addMode||selLine))selBnd=false;
@@ -852,6 +858,7 @@ function segDist(P,A,B){const dx=B[0]-A[0],dy=B[1]-A[1];const t=Math.max(0,Math.
 async function clickMap(X,Y){
   const ll=unsc(X,Y);
   if(fMode){fudeClick(ll);return}
+  if(aMode){sumClick(X,Y,ll);return}
   if(bMode){const P=bMode.pts;if(P.length>=3){const f0=sc(P[0]);if(Math.hypot(X-f0[0],Y-f0[1])<14){finishDraw();return}}
     const l=P[P.length-1];if(l){const L=sc(l);if(Math.hypot(X-L[0],Y-L[1])<4)return}P.push(ll);updDraw();drawMap();return}
   if(addMode){if(!addMode.a){addMode.a=ll;$('hint').textContent=addMsg();drawMap()}else{const a=addMode.a;stopAdd();await addLine([a[0],a[1],ll[0],ll[1]]);toast('ABラインを追加しました')}return}
@@ -925,7 +932,7 @@ function fudeSvg(W,H,path){if(!origin())return '';const v=fudeView(W,H);
 function fudeArea(){let a=0;fMode.sel.forEach(e=>{a+=Math.abs(areaM2(e.p.concat(e.p.slice(0,2)),e.p[1]))});return a}
 function updFude(){if(!fMode){$('fudeui').style.display='none';return}$('fudeui').style.display='flex';const n=fMode.sel.size;$('fuN').textContent=n+'筆';$('fuA').textContent=n?fmtA(fudeArea())+'a':'';$('fuOk').disabled=!n;$('fuClr').disabled=!n;
   $('hint').textContent=n?'続けて筆をタップで追加・解除。「境界にする」で外周を境界にします':'境界にしたい筆をタップ（複数選べます）';$('hint').style.display='block'}
-function startFude(){if(bMode)stopDraw();if(addMode)stopAdd();selLine=null;selBnd=false;fMode={sel:new Map()};svg.classList.add('add');updFude();drawMap();
+function startFude(){if(bMode)stopDraw();if(addMode)stopAdd();if(aMode)stopSum();selLine=null;selBnd=false;fMode={sel:new Map()};svg.classList.add('add');updFude();drawMap();
   Promise.all([fudeReady,townsReady]).then(()=>{if(fMode&&!fudeIdx&&!fudeUserKeys.size&&!townSaved.size)toast('筆ポリゴンを読み込めませんでした。「他地域の筆」から町を選んでダウンロードできます')})}
 function stopFude(){fMode=null;svg.classList.remove('add');$('hint').style.display='none';updFude();drawMap()}
 function fudeClick(ll){const W=svg.clientWidth,H=svg.clientHeight,v=fudeView(W,H);if(!v.ks)return;let hit=null;
@@ -1056,7 +1063,7 @@ async function townDownload(){const sel=[...$('twL').querySelectorAll('input:che
 let bMode=null;
 const drawMsg=()=>!bMode?'':bMode.pts.length<3?`地図をタップして境界の角を置いてください（あと${3-bMode.pts.length}点以上）`:'最初の点か「完了」で閉じる・点はドラッグで移動';
 function updDraw(){if(!bMode){$('drawui').style.display='none';return}$('drawui').style.display='flex';$('dwN').textContent=bMode.pts.length+'点';$('dwOk').disabled=bMode.pts.length<3;$('dwBack').disabled=!bMode.pts.length;$('hint').textContent=drawMsg();$('hint').style.display='block'}
-function startDraw(){if(addMode)stopAdd();if(fMode)stopFude();selLine=null;bMode={pts:[],m:null};svg.classList.add('add');updDraw();drawMap()}
+function startDraw(){if(addMode)stopAdd();if(fMode)stopFude();if(aMode)stopSum();selLine=null;bMode={pts:[],m:null};svg.classList.add('add');updDraw();drawMap()}
 function stopDraw(){bMode=null;svg.classList.remove('add');$('hint').style.display='none';updDraw();drawMap()}
 /* 描いた境界の中にあるABラインをその圃場へ紐付け */
 function linkLinesDlg(tid,ring){
@@ -1090,7 +1097,44 @@ function useRing(p){
 $('dwBack').onclick=()=>{if(bMode){bMode.pts.pop();updDraw();drawMap()}};$('dwOk').onclick=finishDraw;$('dwX').onclick=stopDraw;
 ['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('drawui').addEventListener(t,e=>e.stopPropagation()));
 $('bDraw').onclick=()=>bMode?stopDraw():startDraw();
-function startAdd(){if(bMode)stopDraw();if(fMode)stopFude();if(!fields[sel]){toast('先に圃場を選んでください');return}addMode={a:null};svg.classList.add('add');$('hint').textContent=addMsg();$('hint').style.display='block'}
+/* ---------- 面積合計：圃場をタップするたびに足していく。点で囲んだ範囲の圃場もまとめて追加 ---------- */
+let aMode=null;
+function startSum(){if(bMode)stopDraw();if(fMode)stopFude();if(addMode)stopAdd();selLine=null;selBnd=false;aMode={sel:new Set(),lasso:null};svg.classList.add('add');updSum();drawMap()}
+function stopSum(){aMode=null;svg.classList.remove('add');$('hint').style.display='none';updSum();drawMap()}
+const hasB=f=>f&&(f.rings||[]).some(r=>okP(r.p)&&r.p.length>=6);
+function sumArea(){let a=0;aMode.sel.forEach(id=>{const f=fields[id];if(f)a+=stats(f).area});return a}
+function updSum(){const ui=$('sumui');if(!aMode){ui.style.display='none';return}ui.style.display='flex';
+  [...aMode.sel].forEach(id=>{if(!fields[id])aMode.sel.delete(id)});const a=sumArea(),L=aMode.lasso;
+  $('smN').textContent=aMode.sel.size+'圃場';$('smA').textContent=`${fmtA(a)}a（${fmtT(a)}反・${(a/10000).toFixed(2)}ha）`;
+  $('smLasso').textContent=L?(L.length>=3?'囲み完了':'囲むのをやめる'):'囲んで追加';$('smLasso').classList.toggle('on',!!L);
+  $('smBack').hidden=!L;$('smBack').disabled=!(L&&L.length);$('smList').hidden=!!L;$('smClr').hidden=!!L;$('smClr').disabled=!aMode.sel.size;$('smList').disabled=!aMode.sel.size;
+  $('hint').textContent=L?(L.length<3?`囲みたい範囲の角を順にタップ（${L.length}点）`:`${L.length}点。最初の点をタップするか「囲み完了」で、中の圃場を追加します`):'圃場をタップするたびに合計に足します（もう一度タップで外す）。一覧の圃場名でも選べます';
+  $('hint').style.display='block';placeHint()}
+function sumToggle(id){if(!hasB(fields[id])){toast('境界のない圃場は面積を足せません');return}if(aMode.sel.has(id))aMode.sel.delete(id);else aMode.sel.add(id);updSum();drawMap()}
+function sumLassoDone(){const L=aMode.lasso;aMode.lasso=null;if(!L||L.length<3){updSum();drawMap();return}
+  const pipL=(pt,R)=>{let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+  let n=0;Object.values(fields).forEach(f=>{if(!hasB(f)||aMode.sel.has(f.id))return;
+    const hit=f.rings.some(r=>{if(!(okP(r.p)&&r.p.length>=6))return false;const q=pairs(r.p);const c=center(q);if(pipL(c,L))return true;return q.filter(x=>pipL(x,L)).length>=q.length*0.5});
+    if(hit){aMode.sel.add(f.id);n++}});
+  updSum();drawMap();setTimeout(()=>toast(n?`囲んだ範囲の${n}圃場を追加しました`:'囲んだ範囲に新しい圃場はありませんでした'),60)}
+function sumClick(X,Y,ll){const L=aMode.lasso;
+  if(L){if(L.length>=3){const f0=sc(L[0]);if(Math.hypot(X-f0[0],Y-f0[1])<14){sumLassoDone();return}}L.push(ll);updSum();drawMap();return}
+  const f=Object.values(fields).find(f=>(f.rings||[]).some(r=>okP(r.p)&&r.p.length>=6&&pip(ll,r.p)));
+  if(f)sumToggle(f.id);else toast('圃場の中をタップしてください')}
+function sumSvg(path){let o='';aMode.sel.forEach(id=>{const f=fields[id];if(!f)return;const d=f.rings.filter(r=>okP(r.p)).map(r=>path(r.p)+'Z').join('');if(d)o+=`<path d="${d}" fill="#7a3fb5" fill-opacity=".35" stroke="#b98cff" stroke-width="3" fill-rule="evenodd"/>`});
+  const L=aMode.lasso;if(L&&L.length){const q=L.map(sc);o+=`<path d="${q.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}${q.length>=3?'Z':''}" fill="#7a3fb5" fill-opacity=".12" stroke="#7a3fb5" stroke-width="2.5" stroke-dasharray="7 5"/>`;q.forEach((p,i)=>o+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i?5:8}" fill="${i?'#fff':'#7a3fb5'}" stroke="#7a3fb5" stroke-width="2.5"/>`)}
+  return o}
+function sumListDlg(){const ids=[...aMode.sel].filter(id=>fields[id]).sort((a,b)=>sorter(fields[a],fields[b]));const tot=sumArea();
+  const rows=ids.map(id=>{const f=fields[id],a=stats(f).area;return `<tr><td>${esc(f.farm||'')}</td><td>${esc(f.name)}</td><td style="text-align:right">${fmtA(a)}</td><td style="text-align:right">${fmtT(a)}</td></tr>`}).join('');
+  const txt=ids.map(id=>{const f=fields[id],a=stats(f).area;return `${f.farm?f.farm+' ':''}${f.name}\t${fmtA(a)}a\t${fmtT(a)}反`}).join('\n')+`\n合計 ${ids.length}圃場\t${fmtA(tot)}a\t${fmtT(tot)}反\t${(tot/10000).toFixed(2)}ha`;
+  openDlg('面積の内訳',`<div style="max-height:min(50vh,420px);overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left">農場</th><th style="text-align:left">圃場</th><th style="text-align:right">a</th><th style="text-align:right">反</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p style="font-size:17px;font-weight:700;margin:10px 0 0">合計 ${ids.length}圃場：${fmtA(tot)}a（${fmtT(tot)}反・${(tot/10000).toFixed(2)}ha）</p>`,
+    [['閉じる'],['内訳をコピー','pri',async()=>{try{await navigator.clipboard.writeText(txt);toast('内訳をコピーしました')}catch(e){toast('コピーできませんでした')}}]])}
+$('bSum').onclick=()=>aMode?stopSum():startSum();
+$('smX').onclick=stopSum;$('smClr').onclick=()=>{aMode.sel.clear();updSum();drawMap()};$('smList').onclick=sumListDlg;
+$('smLasso').onclick=()=>{if(!aMode.lasso){aMode.lasso=[];updSum();drawMap()}else sumLassoDone()};
+$('smBack').onclick=()=>{if(aMode&&aMode.lasso){aMode.lasso.pop();updSum();drawMap()}};
+function startAdd(){if(bMode)stopDraw();if(fMode)stopFude();if(aMode)stopSum();if(!fields[sel]){toast('先に圃場を選んでください');return}addMode={a:null};svg.classList.add('add');$('hint').textContent=addMsg();$('hint').style.display='block'}
 function stopAdd(){addMode=null;svg.classList.remove('add');$('hint').style.display='none';drawMap()}
 ['pointerdown','pointerup','wheel','dblclick'].forEach(t=>$('rotui').addEventListener(t,e=>e.stopPropagation()));
 $('rM').onclick=()=>rotateLine(selLine,-1);$('rP').onclick=()=>rotateLine(selLine,1);
@@ -1101,7 +1145,7 @@ $('bPhoto').onclick=()=>{photo=!photo;try{localStorage.setItem('chc-photo',photo
 $('bAdd').onclick=()=>addMode?stopAdd():startAdd();$('bAll').onclick=()=>{sel=null;selLine=null;renderAll();fitAll()};$('bFit').onclick=fitSel;
 
 function renderAll(){renderList();renderDetail();drawMap()}
-function placeHint(){const pan=['fudeui','drawui'].map(i=>$(i)).find(e=>e&&e.style.display&&e.style.display!=='none');$('hint').style.bottom=pan?(pan.offsetHeight+68)+'px':'16px'}
+function placeHint(){const pan=['fudeui','drawui','sumui'].map(i=>$(i)).find(e=>e&&e.style.display&&e.style.display!=='none');$('hint').style.bottom=pan?(pan.offsetHeight+68)+'px':'16px'}
 
 /* スマホ：一覧と地図の境目をドラッグして大きさを変える */
 {const sp=$('split'),side=$('side'),mw=$('mapw'),root=document.documentElement;let st=null,lastTap=0;
