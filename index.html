@@ -966,26 +966,44 @@ function fudeOuter(list){
   return ring}
 /* 境界の細い切れ込み（筆と筆のあいだの畦・水路が奥まで入り込んだ部分など）を、入口をまっすぐ結んで埋める。
    幅およそ10m未満で、奥行きのある切れ込みだけを埋め、ふつうの角（L字の内角など）はそのまま残す。変化がなければ null */
-function fillNotches(flat,w=5){
-  const q=pairs(flat);const a0=q[0],b0=q[q.length-1];if(a0[0]!==b0[0]||a0[1]!==b0[1])q.push(a0.slice());
-  const P=turf.polygon([q]);
-  const C=turf.buffer(turf.buffer(P,w,{units:'meters'}),-w,{units:'meters'});if(!C)return null;
-  const D=turf.difference(turf.featureCollection([C,P]));if(!D)return null;
-  const comps=D.geometry.type==='Polygon'?[D.geometry.coordinates]:D.geometry.coordinates;
-  const keep=comps.map(c=>turf.polygon([c[0]])).filter(f=>{const ar=turf.area(f),b=turf.bbox(f),{kx,ky}=local(b[1]);return ar>1.5*w*w&&Math.hypot((b[2]-b[0])*kx,(b[3]-b[1])*ky)>3*w});
-  if(!keep.length)return null;
-  let U=turf.union(turf.featureCollection([P,...keep]));
-  U=turf.buffer(turf.buffer(U,0.3,{units:'meters'}),-0.3,{units:'meters'});U=turf.simplify(U,{tolerance:0.000002,highQuality:true});
-  const g=U.geometry,rs=g.type==='MultiPolygon'?g.coordinates.map(c=>c[0]):[g.coordinates[0]];
-  rs.sort((a,b)=>Math.abs(areaM2(b.flat(),b[0][1]))-Math.abs(areaM2(a.flat(),a[0][1])));
-  const np=closeCW(rs[0].flat());
-  if(Math.abs(areaM2(np,np[1]))-Math.abs(areaM2(q.flat(),q[0][1]))<1)return null;return np}
+function fillNotches(flat,maxW=10){
+  /* 境界の輪の上で「直線距離は近い（maxW未満）のに、境界に沿うと遠回り（直線の3倍以上・15m以上）」になる2点を探し、
+     その2点を結ぶ線が境界の外側を通るなら、2点のあいだの入り込んだ部分を切り取ってまっすぐ結ぶ。何か所あっても繰り返す */
+  let q=pairs(flat);if(q.length>2){const a=q[0],b=q[q.length-1];if(a[0]===b[0]&&a[1]===b[1])q.pop()}
+  if(q.length<6)return null;
+  const {kx,ky}=local(q[0][1]),X=q.map(([x,y])=>[x*kx,y*ky]);
+  /* 2mごとに点を足す（角が向かい合っていなくても見つけられるように） */
+  let P=[];for(let i=0;i<X.length;i++){const A=X[i],B=X[(i+1)%X.length],L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(1,Math.ceil(L/2));for(let k=0;k<n;k++)P.push([A[0]+(B[0]-A[0])*k/n,A[1]+(B[1]-A[1])*k/n,k===0])}
+  const area=R=>{let s=0;for(let i=0;i<R.length;i++){const a=R[i],b=R[(i+1)%R.length];s+=a[0]*b[1]-b[0]*a[1]}return s/2};
+  const inside=(pt,R)=>{let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+  const cross=(p1,p2,p3,p4)=>{const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);const d1=d(p3,p4,p1),d2=d(p3,p4,p2),d3=d(p1,p2,p3),d4=d(p1,p2,p4);return ((d1>0&&d2<0)||(d1<0&&d2>0))&&((d3>0&&d4<0)||(d3<0&&d4>0))};
+  const A0=Math.abs(area(P));let changed=false;
+  for(let guard=0;guard<20;guard++){
+    const n=P.length,cum=[0];for(let i=1;i<=n;i++){const a=P[i-1],b=P[i%n];cum.push(cum[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}const per=cum[n];
+    const cands=[];
+    for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){const d=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1]);if(d>=maxW||d<0.3)continue;
+      const f=cum[j]-cum[i],bk=per-f,path=Math.min(f,bk);if(path<15||path<3*d)continue;
+      const mid=[(P[i][0]+P[j][0])/2,(P[i][1]+P[j][1])/2];if(inside(mid,P))continue;
+      let ok=true;for(let k=0;k<n&&ok;k++){const k2=(k+1)%n;if(k===i||k2===i||k===j||k2===j)continue;if(cross(P[i],P[j],P[k],P[k2]))ok=false}if(!ok)continue;
+      const loop=f<=bk?P.slice(i,j+1):P.slice(j).concat(P.slice(0,i+1)),la=Math.abs(area(loop));
+      if(la>A0*0.3)continue;
+      cands.push({i,j,f,bk,la,d})}
+    if(!cands.length)break;
+    /* いちばん大きく埋まる切れ込みを選び、ほぼ同じ大きさなら入口がいちばん狭い（＝入口の角どうし）を選ぶ */
+    const top=Math.max(...cands.map(c=>c.la));if(top<5)break;
+    const best=cands.filter(c=>c.la>=top-Math.max(5,top*0.1)).sort((a,b)=>(a.d+(P[a.i][2]?0:1.5)+(P[a.j][2]?0:1.5))-(b.d+(P[b.i][2]?0:1.5)+(P[b.j][2]?0:1.5)))[0];
+    P=best.f<=best.bk?P.slice(0,best.i+1).concat(P.slice(best.j)):P.slice(best.i,best.j+1);changed=true}
+  if(!changed)return null;
+  /* 足した点のうち、もとの角でない一直線上の点は取り除く */
+  const keep=P.filter((pt,i)=>{if(pt[2])return true;const a=P[(i-1+P.length)%P.length],b=P[(i+1)%P.length];return Math.abs((b[0]-a[0])*(pt[1]-a[1])-(b[1]-a[1])*(pt[0]-a[0]))/Math.max(1e-9,Math.hypot(b[0]-a[0],b[1]-a[1]))>0.05});
+  const out=keep.flatMap(([x,y])=>[x/kx,y/ky]);out.push(out[0],out[1]);
+  const np=closeCW(out);if(Math.abs(areaM2(np,np[1]))-Math.abs(areaM2(flat,flat[1]))<1)return null;return np}
 async function notchDlg(list,one){
   if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
   const res=[];for(const f of list)(f.rings||[]).forEach((rg,k)=>{if(!(okP(rg.p)&&rg.p.length>=8))return;let np=null;try{np=fillNotches(rg.p)}catch(_){}
     if(np)res.push({f,k,np,oldA:Math.abs(areaM2(rg.p,rg.p[1])),newA:Math.abs(areaM2(np,np[1]))})});
   if(!res.length){toast(one?'この境界には埋める切れ込みがありません':'埋める切れ込みのある境界はありませんでした');return}
-  openDlg('境界の切れ込みを埋める',`<p class="mute" style="margin-top:0">境界に入り込んだ細い切れ込み（幅10m未満）を、入口をまっすぐ結んで埋めます。チェックした境界だけ直します。</p>
+  openDlg('境界の切れ込みを埋める',`<p class="mute" style="margin-top:0">境界に入り込んだ細い切れ込み（入口の幅10m未満で、奥行きのあるもの）を、入口をまっすぐ結んで埋めます。チェックした境界だけ直します。</p>
     <div id="ncL" style="max-height:min(50vh,440px);overflow:auto">${res.map((x,i)=>`<div class="chk"><input type="checkbox" data-nc="${i}" checked><label style="margin:0;color:inherit;font-size:14px">${esc(x.f.farm?x.f.farm+' / ':'')}<b>${esc(x.f.name)}</b>${x.f.rings.length>1?` <span class="mute">境界${x.k+1}</span>`:''} <span class="mute">${fmtA(x.oldA)}a → ${fmtA(x.newA)}a（+${Math.round(x.newA-x.oldA)}㎡）</span></label></div>`).join('')}</div>
     <p class="mute">直したあとでも「元に戻す」1回で、まとめて元に戻せます。</p>`,
     [['閉じる'],['チェックした境界を直す','pri',async()=>{const pick=new Set([...$('ncL').querySelectorAll('input:checked')].map(c=>+c.dataset.nc));if(!pick.size){toast('直す境界を選んでください');return}
