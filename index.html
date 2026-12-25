@@ -933,16 +933,34 @@ function fudeClick(ll){const W=svg.clientWidth,H=svg.clientHeight,v=fudeView(W,H
 function fudeFinish(){if(!fMode||!fMode.sel.size)return;if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
   let ring;try{ring=fudeOuter([...fMode.sel.values()])}catch(e){toast('外周を計算できませんでした：'+(e.message||e));return}
   stopFude();useRing(closeCW(ring.flat()))}
-/* 選んだ筆を合わせた外周（1つの輪）を返す。畦や水路のすき間は埋め、それでも離れている筆は全部を包む外周にする */
+/* 選んだ筆を合わせた外周（1つの輪）を返す。
+   1) 畦や水路くらいのすき間（〜8m）は、広げて縮める方法で埋める
+   2) それでも離れているかたまりは、向かい合う辺どうしの間だけを埋めてつなぐ（全体を包む凸型にはしない） */
 function fudeOuter(list){
   const poly=e=>{const c=pairs(e.p);const a=c[0],b=c[c.length-1];if(a[0]!==b[0]||a[1]!==b[1])c.push(a.slice());return turf.polygon([c])};
-  let geo=null;
-  for(const w of [0.6,1.5,2.5,4,8,15]){const ps=list.map(e=>turf.buffer(poly(e),w,{units:'meters'}));
-    let u=ps.length>1?turf.union(turf.featureCollection(ps)):ps[0];u=turf.buffer(u,-w,{units:'meters'});
-    if(u&&(u.geometry.type==='Polygon'||u.geometry.coordinates.length===1)){geo=turf.simplify(u,{tolerance:0.000002,highQuality:true}).geometry;break}}
-  if(!geo){/* 遠く離れているときは、全部の筆を包む外周（凸包） */
-    const pts=turf.featureCollection(list.flatMap(e=>pairs(e.p).map(q=>turf.point(q))));geo=turf.convex(pts).geometry}
-  return geo.type==='MultiPolygon'?geo.coordinates[0][0]:geo.coordinates[0]}
+  const outerRings=g=>g.type==='MultiPolygon'?g.coordinates.map(c=>c[0]):[g.coordinates[0]];
+  const closing=(fs,w)=>{const ps=fs.map(f=>turf.buffer(f,w,{units:'meters'}));let u=ps.length>1?turf.union(turf.featureCollection(ps)):ps[0];return turf.buffer(u,-w,{units:'meters'})};
+  const base=list.map(poly);let u=null;
+  for(const w of [0.6,1.5,2.5,4]){u=closing(base,w);if(u&&outerRings(u.geometry).length===1)break}
+  let parts=outerRings(u.geometry);
+  if(parts.length>1){
+    const {kx,ky}=local(parts[0][0][1]);
+    const dens=r=>{const o=[];for(let i=0;i<r.length-1;i++){const a=r[i],b=r[i+1],L=Math.hypot((b[0]-a[0])*kx,(b[1]-a[1])*ky),n=Math.max(1,Math.ceil(L/2));for(let k=0;k<n;k++)o.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}return o};
+    const dPt=(q,r)=>{let m=Infinity;for(let i=0;i<r.length-1;i++){const ax=r[i][0]*kx,ay=r[i][1]*ky,bx=r[i+1][0]*kx,by=r[i+1][1]*ky,px=q[0]*kx,py=q[1]*ky,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;let t=L?((px-ax)*dx+(py-ay)*dy)/L:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(px-ax-t*dx,py-ay-t*dy);if(d<m)m=d}return m};
+    let guard=0;
+    while(parts.length>1&&guard++<40){
+      const D=parts.map(dens);let best=null;
+      for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){let m=Infinity;for(const q of D[i]){const d=dPt(q,parts[j]);if(d<m)m=d}if(!best||m<best.d)best={i,j,d:m}}
+      const {i,j,d}=best,lim=d+Math.max(4,d*0.15);
+      const near=[...D[i].filter(q=>dPt(q,parts[j])<=lim),...D[j].filter(q=>dPt(q,parts[i])<=lim)];
+      const bridge=turf.convex(turf.featureCollection(near.map(q=>turf.point(q))));
+      const fs=[turf.polygon([parts[i]]),turf.polygon([parts[j]])];if(bridge)fs.push(bridge);
+      const m=closing(fs,0.6);const rs=outerRings(m.geometry);
+      const ringA=r=>Math.abs(areaM2(r.flat(),r[0][1]));rs.sort((a,b)=>ringA(b)-ringA(a));
+      parts=parts.filter((_,k)=>k!==i&&k!==j).concat([rs[0]])}
+    u=turf.polygon([parts.sort((a,b)=>Math.abs(areaM2(b.flat(),b[0][1]))-Math.abs(areaM2(a.flat(),a[0][1])))[0]])}
+  const g=turf.simplify(u,{tolerance:0.000002,highQuality:true}).geometry;
+  return outerRings(g).sort((a,b)=>Math.abs(areaM2(b.flat(),b[0][1]))-Math.abs(areaM2(a.flat(),a[0][1])))[0]}
 async function fudeImport(file){const W=svg.clientWidth,H=svg.clientHeight;const a=unsc(0,0),b=unsc(W,H);
   const m=0.03,x0=Math.floor((Math.min(a[0],b[0])-m)/FC),x1=Math.floor((Math.max(a[0],b[0])+m)/FC),y0=Math.floor((Math.min(a[1],b[1])-m)/FC),y1=Math.floor((Math.max(a[1],b[1])+m)/FC);
   if((x1-x0+1)*(y1-y0+1)>100){toast('地図をもう少し拡大してから読み込んでください（周り約3kmを取り出します）');return}
