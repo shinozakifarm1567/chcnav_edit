@@ -978,18 +978,34 @@ function fillNotches(flat,maxW=10){
      その2点を結ぶ線が境界の外側を通るなら、2点のあいだの入り込んだ部分を切り取ってまっすぐ結ぶ。何か所あっても繰り返す */
   let q=pairs(flat);if(q.length>2){const a=q[0],b=q[q.length-1];if(a[0]===b[0]&&a[1]===b[1])q.pop()}
   if(q.length<6)return null;
-  const {kx,ky}=local(q[0][1]),X=q.map(([x,y])=>[x*kx,y*ky]);
+  const {kx,ky}=local(q[0][1]),X=q.map(([x,y])=>[x*kx,y*ky]);let changed=false;
+  /* 筆をつないだときにできる小さな段差（長い辺の途中で2.5m未満の短い辺が2m以内だけ飛び出したりへこんだりする部分）をならす */
+  {const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);let g2=0,again=true;
+   while(again&&g2++<200&&X.length>5){again=false;const n=X.length;
+     for(let i=0;i<n;i++){const a=X[(i-1+n)%n],b=X[i],c=X[(i+1)%n],d=X[(i+2)%n];
+       {const dv=Math.abs((c[0]-a[0])*(b[1]-a[1])-(c[1]-a[1])*(b[0]-a[0]))/Math.max(1e-9,len(a,c));if(len(a,b)>4&&len(b,c)>4&&dv<0.4&&dv>0.02){X.splice(i,1);changed=true;again=true;break}}
+       if(len(b,c)<2.5&&len(a,b)>4&&len(c,d)>4){const R=[a,b,c,d],A=Math.abs(R.reduce((s,p,k)=>{const q2=R[(k+1)%4];return s+p[0]*q2[1]-q2[0]*p[1]},0)/2);
+         const dev=Math.max(...[b,c].map(p=>Math.abs((d[0]-a[0])*(p[1]-a[1])-(d[1]-a[1])*(p[0]-a[0]))/Math.max(1e-9,len(a,d))));
+         if(dev<2){X.splice(i,1);const k=i<X.length?i:0;X.splice(k,1);changed=true;again=true;break}
+         /* 曲がり角の手前に小さなかぎ（フック）があるときは、前後の辺を延ばした交点1つにまとめる */
+         const ux=b[0]-a[0],uy=b[1]-a[1],vx=d[0]-c[0],vy=d[1]-c[1],den=ux*vy-uy*vx;
+         if(Math.abs(den)>1e-9){const t=((c[0]-a[0])*vy-(c[1]-a[1])*vx)/den,I=[a[0]+ux*t,a[1]+uy*t];
+           if(len(I,b)<3&&len(I,c)<3&&(len(I,b)>0.05||len(I,c)>0.05)){X.splice(i,1,I);const k=(i+1)<X.length?i+1:0;X.splice(k,1);changed=true;again=true;break}}
+         /* ほぼ平行な2辺のあいだの小さな段差は、片方の点を外して斜めにつなぐ（面積の変わりが小さいほう） */
+         {const cr=(p,q,r)=>(q[0]-p[0])*(r[1]-q[1])-(q[1]-p[1])*(r[0]-q[0]),t1=cr(a,b,c),t2=cr(b,c,d);
+          const ang=(p,q,r)=>{const u=[q[0]-p[0],q[1]-p[1]],v=[r[0]-q[0],r[1]-q[1]];return Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/(Math.hypot(...u)*Math.hypot(...v)||1))))*180/Math.PI};
+          if(t1*t2<0&&ang(a,b,c)>30&&ang(b,c,d)>30){const A1=Math.abs(t1)/2,A2=Math.abs(t2)/2;X.splice(A1<=A2?i:(i+1)%n,1);changed=true;again=true;break}}}}}}
   /* 2mごとに点を足す（角が向かい合っていなくても見つけられるように） */
   let P=[];for(let i=0;i<X.length;i++){const A=X[i],B=X[(i+1)%X.length],L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(1,Math.ceil(L/2));for(let k=0;k<n;k++)P.push([A[0]+(B[0]-A[0])*k/n,A[1]+(B[1]-A[1])*k/n,k===0])}
   const area=R=>{let s=0;for(let i=0;i<R.length;i++){const a=R[i],b=R[(i+1)%R.length];s+=a[0]*b[1]-b[0]*a[1]}return s/2};
   const inside=(pt,R)=>{let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
   const cross=(p1,p2,p3,p4)=>{const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);const d1=d(p3,p4,p1),d2=d(p3,p4,p2),d3=d(p1,p2,p3),d4=d(p1,p2,p4);return ((d1>0&&d2<0)||(d1<0&&d2>0))&&((d3>0&&d4<0)||(d3<0&&d4>0))};
-  const A0=Math.abs(area(P));let changed=false;
+  const A0=Math.abs(area(P));
   for(let guard=0;guard<20;guard++){
     const n=P.length,cum=[0];for(let i=1;i<=n;i++){const a=P[i-1],b=P[i%n];cum.push(cum[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}const per=cum[n];
     const cands=[];
     for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){const d=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1]);if(d>=maxW||d<0.3)continue;
-      const f=cum[j]-cum[i],bk=per-f,path=Math.min(f,bk);if(path<15||path<3*d)continue;
+      const f=cum[j]-cum[i],bk=per-f,path=Math.min(f,bk);if(path<6||path<3*d)continue;
       const mid=[(P[i][0]+P[j][0])/2,(P[i][1]+P[j][1])/2];if(inside(mid,P))continue;
       let ok=true;for(let k=0;k<n&&ok;k++){const k2=(k+1)%n;if(k===i||k2===i||k===j||k2===j)continue;if(cross(P[i],P[j],P[k],P[k2]))ok=false}if(!ok)continue;
       const loop=f<=bk?P.slice(i,j+1):P.slice(j).concat(P.slice(0,i+1)),la=Math.abs(area(loop));
@@ -997,26 +1013,26 @@ function fillNotches(flat,maxW=10){
       cands.push({i,j,f,bk,la,d})}
     if(!cands.length)break;
     /* いちばん大きく埋まる切れ込みを選び、ほぼ同じ大きさなら入口がいちばん狭い（＝入口の角どうし）を選ぶ */
-    const top=Math.max(...cands.map(c=>c.la));if(top<5)break;
-    const best=cands.filter(c=>c.la>=top-Math.max(5,top*0.1)).sort((a,b)=>(a.d+(P[a.i][2]?0:1.5)+(P[a.j][2]?0:1.5))-(b.d+(P[b.i][2]?0:1.5)+(P[b.j][2]?0:1.5)))[0];
+    const top=Math.max(...cands.map(c=>c.la));if(top<2)break;
+    const best=cands.filter(c=>c.la>=top-Math.max(2,top*0.1)).sort((a,b)=>(a.d+(P[a.i][2]?0:1.5)+(P[a.j][2]?0:1.5))-(b.d+(P[b.i][2]?0:1.5)+(P[b.j][2]?0:1.5)))[0];
     P=best.f<=best.bk?P.slice(0,best.i+1).concat(P.slice(best.j)):P.slice(best.i,best.j+1);changed=true}
   if(!changed)return null;
   /* 足した点のうち、もとの角でない一直線上の点は取り除く */
   const keep=P.filter((pt,i)=>{if(pt[2])return true;const a=P[(i-1+P.length)%P.length],b=P[(i+1)%P.length];return Math.abs((b[0]-a[0])*(pt[1]-a[1])-(b[1]-a[1])*(pt[0]-a[0]))/Math.max(1e-9,Math.hypot(b[0]-a[0],b[1]-a[1]))>0.05});
   const out=keep.flatMap(([x,y])=>[x/kx,y/ky]);out.push(out[0],out[1]);
-  const np=closeCW(out);if(Math.abs(areaM2(np,np[1]))-Math.abs(areaM2(flat,flat[1]))<1)return null;return np}
+  const np=closeCW(out);if(Math.abs(Math.abs(areaM2(np,np[1]))-Math.abs(areaM2(flat,flat[1])))<0.3&&np.length>=flat.length-2)return null;return np}
 async function notchDlg(list,one){
   if(!window.turf){toast('計算用の部品を読み込めませんでした（ネット接続を確認してください）');return}
   const res=[];for(const f of list)(f.rings||[]).forEach((rg,k)=>{if(!(okP(rg.p)&&rg.p.length>=8))return;let np=null;try{np=fillNotches(rg.p)}catch(_){}
     if(np)res.push({f,k,np,oldA:Math.abs(areaM2(rg.p,rg.p[1])),newA:Math.abs(areaM2(np,np[1]))})});
-  if(!res.length){toast(one?'この境界には埋める切れ込みがありません':'埋める切れ込みのある境界はありませんでした');return}
-  openDlg('境界の切れ込みを埋める',`<p class="mute" style="margin-top:0">境界に入り込んだ細い切れ込み（入口の幅10m未満で、奥行きのあるもの）を、入口をまっすぐ結んで埋めます。チェックした境界だけ直します。</p>
+  if(!res.length){toast(one?'この境界には直す切れ込みや段差がありません':'直す切れ込みや段差のある境界はありませんでした');return}
+  openDlg('境界の切れ込みを埋める',`<p class="mute" style="margin-top:0">境界に入り込んだ細い切れ込み（入口の幅10m未満で、奥行きのあるもの）を入口をまっすぐ結んで埋め、辺の途中の小さな段差（2m以内）もならします。チェックした境界だけ直します。</p>
     <div id="ncL" style="max-height:min(50vh,440px);overflow:auto">${res.map((x,i)=>`<div class="chk"><input type="checkbox" data-nc="${i}" checked><label style="margin:0;color:inherit;font-size:14px">${esc(x.f.farm?x.f.farm+' / ':'')}<b>${esc(x.f.name)}</b>${x.f.rings.length>1?` <span class="mute">境界${x.k+1}</span>`:''} <span class="mute">${fmtA(x.oldA)}a → ${fmtA(x.newA)}a（+${Math.round(x.newA-x.oldA)}㎡）</span></label></div>`).join('')}</div>
     <p class="mute">直したあとでも「元に戻す」1回で、まとめて元に戻せます。</p>`,
     [['閉じる'],['チェックした境界を直す','pri',async()=>{const pick=new Set([...$('ncL').querySelectorAll('input:checked')].map(c=>+c.dataset.nc));if(!pick.size){toast('直す境界を選んでください');return}
       const by=new Map();res.forEach((x,i)=>{if(!pick.has(i))return;if(!by.has(x.f.id))by.set(x.f.id,[]);by.get(x.f.id).push(x)});
       const group=[];for(const [id,xs] of by){const f=fields[id];group.push({id,before:clone(f)});const nf=clone(f);xs.forEach(x=>{nf.rings[x.k]={...nf.rings[x.k],p:x.np}});await put(nf,true)}
-      undo.push({group});if(undo.length>50)undo.shift();$('bUndo').disabled=false;closeDlg();renderAll();toast(`${pick.size}か所の切れ込みを埋めました（元に戻す1回で戻せます）`)}]])}
+      undo.push({group});if(undo.length>50)undo.shift();$('bUndo').disabled=false;closeDlg();renderAll();toast(`${pick.size}か所の境界を直しました（元に戻す1回で戻せます）`)}]])}
 async function fudeImport(file){const W=svg.clientWidth,H=svg.clientHeight;const a=unsc(0,0),b=unsc(W,H);
   const m=0.03,x0=Math.floor((Math.min(a[0],b[0])-m)/FC),x1=Math.floor((Math.max(a[0],b[0])+m)/FC),y0=Math.floor((Math.min(a[1],b[1])-m)/FC),y1=Math.floor((Math.max(a[1],b[1])+m)/FC);
   if((x1-x0+1)*(y1-y0+1)>100){toast('地図をもう少し拡大してから読み込んでください（周り約3kmを取り出します）');return}
